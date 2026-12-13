@@ -29,13 +29,14 @@ if (!data) throw new Error('Could not load resume data');
             name={data.basics.name}
             title={data.basics.title}
             shortBio={data.basics.shortBio}
+            location={data.basics.location}
             links={data.basics.links}
         />
 
         <Skills skills={data.skills} />
     </div>
 
-    <CareerMap experience={data.experience} />
+    <CareerMap experience={data.experience} education={data.education} />
 
     <Projects projects={data.projects} />
 

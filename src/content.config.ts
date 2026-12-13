@@ -8,6 +8,7 @@ const resumeCollection = defineCollection({
       name: z.string(),
       title: z.string(),
       shortBio: z.string(),
+      location: z.string().optional(),
       links: z.object({
         github: z.string().url(),
         linkedin: z.string().url(),
@@ -15,18 +16,39 @@ const resumeCollection = defineCollection({
       }),
     }),
     skills: z.object({
-      backend: z.array(z.string()),
-      frontend: z.array(z.string()),
-      devops: z.array(z.string()),
+      categories: z.array(
+        z.object({
+          id: z.string(),
+          title: z.string(),
+          description: z.string(),
+          icon: z.string().optional().default('ph-stack'),
+          items: z.array(z.string()),
+        })
+      ),
     }),
     experience: z.array(
       z.object({
         company: z.string(),
+        location: z.string().optional(),
         role: z.string(),
         period: z.string(),
+        project: z.string().optional(),
         highlights: z.array(z.string()),
+        journeyHighlights: z.array(z.string()).optional(),
+        skillsLearned: z.array(z.string()).optional().default([]),
       })
     ),
+    education: z
+      .array(
+        z.object({
+          degree: z.string(),
+          institution: z.string(),
+          location: z.string().optional(),
+          period: z.string(),
+        })
+      )
+      .optional()
+      .default([]),
     projects: z.array(
       z.object({
         title: z.string(),

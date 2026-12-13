@@ -1,52 +1,192 @@
 {
   "me": {
     "basics": {
-      "name": "Jane Doe",
-      "title": "Full Stack .NET Developer",
-      "shortBio": "Building high-performance web applications with C#, modern web tools, and cloud-native architecture.",
+      "name": "Manu Gopinathan Meera",
+      "title": "Senior Test Automation Engineer | AI Enablement",
+      "shortBio": "Test automation specialist with nearly 13 years of experience designing, developing, and scaling automation frameworks across desktop, web, API, and ETL data pipelines—while driving AI-assisted QA adoption across teams.",
+      "location": "Leicester, United Kingdom",
       "links": {
-        "github": "https://github.com",
-        "linkedin": "https://linkedin.com",
-        "email": "hello@example.com"
+        "github": "https://github.com/de-bug-mgm",
+        "linkedin": "https://www.linkedin.com/in/manu-gm",
+        "email": "manu.gm91@yahoo.com"
       }
     },
     "skills": {
-      "backend": ["C#", ".NET 8", "Azure Functions", "SQL / Cosmos DB", "REST APIs"],
-      "frontend": ["Astro", "Tailwind CSS", "TypeScript", "HTML5 / CSS3"],
-      "devops": ["Azure Static Web Apps", "GitHub Actions", "Git", "Docker"]
+      "categories": [
+        {
+          "id": "automation",
+          "title": "Test Automation & Frameworks",
+          "description": "Designing scalable UI, API, desktop, and BDD automation architectures in C# and .NET.",
+          "icon": "ph-gear-six",
+          "items": [
+            "C#",
+            ".NET",
+            "Selenium",
+            "Reqnroll",
+            "SpecFlow",
+            "NUnit",
+            "xUnit",
+            "RestSharp",
+            "RestEase",
+            "Leapwork (Desktop & Citrix)",
+            "Postman",
+            "Newman",
+            "UFT / QTP",
+            "BDD"
+          ]
+        },
+        {
+          "id": "ai",
+          "title": "AI Enablement & Agentic Workflows",
+          "description": "Accelerating test design, script generation, and reconciliation tooling with AI workflows.",
+          "icon": "ph-sparkle",
+          "items": [
+            "GitHub Copilot",
+            "Google Gemini (Custom Gems)",
+            "Model Context Protocol (MCP)",
+            "Google NotebookLM",
+            "AI-Assisted Test Design"
+          ]
+        },
+        {
+          "id": "cloud",
+          "title": "Cloud, Data Pipelines & CI/CD",
+          "description": "Validating Azure ETL pipelines, securing pipeline auth, and embedding continuous quality gates.",
+          "icon": "ph-cloud-check",
+          "items": [
+            "Azure Data Factory (ADF)",
+            "Azure DevOps (Repos & Pipelines)",
+            "Azure Blob Storage",
+            "Azure SQL Database",
+            "Microsoft Entra ID",
+            "Log Analytics",
+            "SQL Server (SSMS)",
+            "MySQL",
+            "MongoDB",
+            "Oracle ERP Integrations",
+            "Grafana",
+            "Extent Reports",
+            "Jenkins",
+            "TeamCity",
+            "YAML"
+          ]
+        }
+      ]
     },
     "experience": [
       {
-        "company": "Tech Corp Global",
-        "role": "Senior .NET Developer",
-        "period": "2022 - Present",
+        "company": "NEXT",
+        "location": "Leicester, United Kingdom",
+        "role": "Senior Test Analyst",
+        "period": "Feb 2024 – Present",
+        "project": "Finance Transformation — Migrating finance operations from a legacy accounting platform to a modern enterprise ERP across data migration, ADF pipelines, and API integrations.",
         "highlights": [
-          "Architected serverless microservices handling 1M+ monthly requests.",
-          "Reduced cloud infrastructure costs by 40% via serverless migration."
+          "Designed and developed an API test automation framework delivering ~100 automated tests for data integrations and internal workflows with schema-based contract validation.",
+          "Implemented secure token-based authentication using Microsoft Entra ID and Azure service principals for local and Azure DevOps pipeline test runs.",
+          "Engineered end-to-end validations for Azure Data Factory (ADF) financial pipelines (extraction, cleansing, transformation, enrichment, export, and master orchestrator), including credit/debit balance reconciliation and negative resilience testing.",
+          "Built a dedicated, environment-agnostic Azure Blob Storage test input solution and designed the dependency injection model for a shared NuGet package across API, UI, and ADF automation.",
+          "Drove AI adoption as QA AI Champion for ~20 testers across four countries (~5% sprint capacity saved), building a 6-stage Gemini test design Gem, GitHub Copilot–Azure DevOps MCP integration, and an AI-assisted finance reconciliation file tracker."
+        ],
+        "journeyHighlights": [
+          "Built a ~100-test API automation framework with schema validation and Microsoft Entra ID token auth.",
+          "Engineered Azure Data Factory (ADF) financial pipeline validations, balance reconciliation, and Blob test staging.",
+          "Led QA AI adoption for ~20 testers across 4 countries with a 6-stage Gemini Gem and Copilot–Azure DevOps MCP workflow."
+        ],
+        "skillsLearned": [
+          "Azure Data Factory (ADF)",
+          "Microsoft Entra ID",
+          "Google Gemini (Custom Gems)",
+          "Model Context Protocol (MCP)",
+          "Shared NuGet DI Architecture"
         ]
       },
       {
-        "company": "Digital Solutions Inc.",
-        "role": "Software Engineer",
-        "period": "2020 - 2022",
+        "company": "UST",
+        "location": "Trivandrum, India",
+        "role": "Lead 1 – Software Testing",
+        "period": "Feb 2023 – Jan 2024",
+        "project": "Finance Modernization (Client: NEXT) — Decoupling legacy C# and VB Citrix desktop finance apps via a modernized API layer.",
         "highlights": [
-          "Engineered RESTful APIs using ASP.NET Core and Entity Framework.",
-          "Built responsive client portals with modern frontend frameworks."
+          "Enabled element-based Leapwork automation for Citrix-hosted desktop applications by driving Leapwork installation inside the Citrix gold build.",
+          "Scaled desktop UI automation from a single application to ~200–300 Leapwork scripts with dynamic, SQL-driven test data across end-to-end accounting workflows.",
+          "Established a repeatable Leapwork framework with reusable launcher, login, and environment flows, peer-review workflows, and UAT guidelines.",
+          "Set up API test automation for the modernized API layer and integrated it into Azure DevOps CI pipelines.",
+          "Led a small QA automation team for over a year and was recognised by the client with an invitation to join its UK team in February 2024."
+        ],
+        "journeyHighlights": [
+          "Enabled element-based Leapwork automation inside the Citrix gold build for legacy C# and VB desktop apps.",
+          "Scaled UI automation to ~200–300 SQL-driven Leapwork scripts with reusable launcher and login flows.",
+          "Set up API automation in Azure DevOps pipelines and earned an invitation to join NEXT's UK team."
+        ],
+        "skillsLearned": [
+          "Leapwork (Desktop & Citrix)",
+          "Citrix Gold Build Automation",
+          "SQL-Driven Test Data",
+          "Azure DevOps API CI"
         ]
+      },
+      {
+        "company": "Equiniti India",
+        "location": "Chennai, India",
+        "role": "Senior Automation Test Analyst",
+        "period": "Dec 2016 – Feb 2023",
+        "project": "Retirement Planning Platforms — Automation Test Engineer (Dec 2016 – Apr 2017) & Senior Automation Test Analyst (Apr 2017 – Feb 2023).",
+        "highlights": [
+          "Designed and modernized web UI automation frameworks (Selenium, C#, NUnit, xUnit) using Page Object Model, Dependency Injection, and SpecFlow BDD organized into health, regression, and end-to-end suites.",
+          "Built an API automation framework with Postman and Newman and modernized it to BDD with RestEase.",
+          "Integrated UI and API suites into Azure Pipelines with reusable templates and live/historical Grafana dashboards backed by MySQL.",
+          "Implemented environment health monitoring across test, UAT, pre-prod, and production alongside dynamic SQL-driven test data retrieval and JIRA defect tracking."
+        ],
+        "journeyHighlights": [
+          "Built web UI automation frameworks with Selenium, C#, NUnit/xUnit, Page Object Model, DI, and SpecFlow BDD.",
+          "Created Postman/Newman API automation and modernized it to BDD using RestEase.",
+          "Integrated automated suites into Azure Pipelines with live Grafana release dashboards via MySQL."
+        ],
+        "skillsLearned": [
+          "Selenium & SpecFlow BDD",
+          "NUnit / xUnit",
+          "Dependency Injection",
+          "RestEase & Postman",
+          "Azure Pipelines & Grafana"
+        ]
+      },
+      {
+        "company": "ATOS Syntel",
+        "location": "Chennai, India",
+        "role": "Software Engineer",
+        "period": "Dec 2013 – Dec 2016",
+        "project": "Financial Services Web & Mainframe Applications.",
+        "highlights": [
+          "Maintained and modernized the UFT/QTP automation framework across financial services web and Mainframe applications.",
+          "Developed and maintained functional and regression automation scripts integrated with HP ALM for centralized execution.",
+          "Supported release quality through defect identification, logging, and end-to-end tracking to closure."
+        ],
+        "journeyHighlights": [
+          "Maintained and modernized the UFT/QTP automation framework across web and Mainframe platforms.",
+          "Integrated functional and regression automation suites with HP ALM for centralized execution."
+        ],
+        "skillsLearned": [
+          "UFT / QTP",
+          "Mainframe Automation",
+          "HP ALM",
+          "Regression Testing"
+        ]
+      }
+    ],
+    "education": [
+      {
+        "degree": "Bachelor of Engineering in Electronics and Communication Engineering",
+        "institution": "Noorul Islam University",
+        "location": "Kanyakumari, Tamil Nadu, India",
+        "period": "2009 – 2013"
       }
     ],
     "projects": [
       {
-        "title": "Serverless AI Resume Hub",
-        "description": "High-performance personal web app and Linktree alternative built with Astro and C# Azure Functions.",
-        "tags": ["Astro", "C#", "Azure", "Gemini AI"],
-        "link": "https://github.com"
-      },
-      {
-        "title": "Cloud Inventory Engine",
-        "description": "Distributed microservice for real-time inventory tracking with .NET and Azure Cosmos DB.",
-        "tags": [".NET 8", "Azure", "Cosmos DB"],
-        "link": "https://github.com"
+        "title": "Digital Me Pro Space",
+        "description": "Personal interactive portfolio, chronological career journey map, and AI-assisted resume space built with Astro, TypeScript, Tailwind CSS, and Gemini.",
+        "tags": ["Astro", "TypeScript", "Tailwind CSS", "Gemini AI"],
+        "link": "https://github.com/de-bug-mgm/digital-me-pro-space"
       }
     ]
   }

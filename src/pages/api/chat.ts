@@ -42,9 +42,9 @@ function checkRateLimit(ip: string): boolean {
   return true;
 }
 
-export const POST: APIRoute = async ({ request, locals }) => {
+export const POST: APIRoute = async ({ request }) => {
   try {
-    const ip = request.headers.get('cf-connecting-ip') || 'unknown-ip';
+    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || request.headers.get('cf-connecting-ip') || 'unknown-ip';
     if (!checkRateLimit(ip)) {
         return new Response(JSON.stringify({ error: "Too many requests. Please try again later." }), { status: 429 });
     }
@@ -53,8 +53,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const data = resumeData?.data;
     if (!data) throw new Error("Portfolio data not found");
 
-    const env = locals.runtime.env;
-    const apiKey = env.GEMINI_API_KEY;
+    const nodeEnv = (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env;
+    const apiKey = nodeEnv?.GEMINI_API_KEY || import.meta.env.GEMINI_API_KEY;
 
     if (!apiKey) {
       return new Response(JSON.stringify({ error: "Missing GEMINI_API_KEY" }), { status: 500 });
@@ -103,7 +103,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     // 4. Call Gemini REST API
 
-    const model = env.GEMINI_MODEL || 'gemini-1.5-flash';
+    const model = nodeEnv?.GEMINI_MODEL || import.meta.env.GEMINI_MODEL || 'gemini-2.5-flash';
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
     const geminiResponse = await fetch(geminiUrl, {
       method: 'POST',

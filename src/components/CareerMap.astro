@@ -1,38 +1,91 @@
 ---
 interface Experience {
     company: string;
+    location?: string;
     role: string;
     period: string;
+    project?: string;
     highlights: string[];
+    journeyHighlights?: string[];
+    skillsLearned?: string[];
+}
+
+interface Education {
+    degree: string;
+    institution: string;
+    location?: string;
+    period: string;
 }
 
 interface CareerEvent {
-    type: 'Job Start' | 'Major Achievement';
+    kind: 'job-start' | 'achievement' | 'skill-pitstop';
+    typeLabel: 'Job Start' | 'Major Achievement' | 'Skill Pitstop';
     period: string;
     title: string;
     supportingInfo: string;
+    skills: string[];
 }
 
 interface Props {
     experience: Experience[];
+    education?: Education[];
 }
 
-const { experience } = Astro.props;
-const journeyEvents: CareerEvent[] = experience.flatMap(job => [
-    {
-        type: 'Job Start',
-        period: job.period,
-        title: job.role,
-        supportingInfo: job.company
-    },
-    ...job.highlights.map(highlight => ({
-        type: 'Major Achievement' as const,
-        period: job.period,
-        title: 'Major achievement',
-        supportingInfo: highlight
-    }))
-]);
-const careerYears = experience.flatMap(job => job.period.match(/\d{4}/g)?.map(Number) ?? []);
+const { experience, education = [] } = Astro.props;
+
+// Reverse newest-first resume list into oldest-to-newest chronological order for the map
+const chronologicalExperience = [...experience].reverse();
+
+const journeyEvents: CareerEvent[] = chronologicalExperience.flatMap(job => {
+    const mapMilestones = job.journeyHighlights && job.journeyHighlights.length > 0
+        ? job.journeyHighlights
+        : job.highlights;
+
+    const events: CareerEvent[] = [
+        {
+            kind: 'job-start',
+            typeLabel: 'Job Start',
+            period: job.period,
+            title: job.role,
+            supportingInfo: job.location ? `${job.company} · ${job.location}` : job.company,
+            skills: []
+        },
+        ...mapMilestones.map(highlight => ({
+            kind: 'achievement' as const,
+            typeLabel: 'Major Achievement' as const,
+            period: job.period,
+            title: 'Major Achievement',
+            supportingInfo: highlight,
+            skills: []
+        }))
+    ];
+
+    if (job.skillsLearned && job.skillsLearned.length > 0) {
+        events.push({
+            kind: 'skill-pitstop',
+            typeLabel: 'Skill Pitstop',
+            period: job.period,
+            title: 'Skills Learned',
+            supportingInfo: job.company,
+            skills: job.skillsLearned
+        });
+    }
+
+    return events;
+});
+
+const allUniqueSkills = Array.from(
+    new Set(journeyEvents.flatMap(event => event.skills))
+);
+
+const currentYear = new Date().getFullYear();
+const careerYears = chronologicalExperience.flatMap(job => {
+    const years = job.period.match(/\d{4}/g)?.map(Number) ?? [];
+    if (/present|current/i.test(job.period)) {
+        years.push(currentYear);
+    }
+    return years;
+});
 const firstCareerYear = Math.min(...careerYears);
 const lastCareerYear = Math.max(...careerYears);
 const journeyYears = Number.isFinite(firstCareerYear)
@@ -43,86 +96,169 @@ const journeyYears = Number.isFinite(firstCareerYear)
 <section id="page-experience" class="w-full my-12 relative page">
     <div class="mb-12 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
         <div>
-            <h2 class="text-3xl font-bold text-slate-900 dark:text-white mb-3">Work Experience</h2>
+            <h2 class="text-3xl font-bold tracking-tight text-slate-900 dark:text-white mb-3 [text-wrap:balance]">Work Experience</h2>
             <p class="text-slate-600 dark:text-slate-400">A timeline of my professional journey.</p>
         </div>
         <div>
-            <button id="toggle-timeline-btn" class="px-5 py-2.5 bg-gradient-to-r from-brand-500 to-cyan-500 text-white rounded-xl text-sm font-bold hover:shadow-lg hover:shadow-brand-500/30 transition-all hover:-translate-y-0.5 flex items-center gap-2">
-                <i class="ph-fill ph-play-circle text-lg"></i> View Interactive Journey
+            <button
+                id="toggle-timeline-btn"
+                type="button"
+                aria-expanded="false"
+                aria-controls="desktop-journey-container"
+                class="min-h-[42px] px-5 py-2.5 bg-gradient-to-r from-brand-500 to-cyan-500 text-white rounded-xl text-sm font-bold hover:shadow-lg hover:shadow-brand-500/30 transition-all hover:-translate-y-0.5 flex items-center gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950"
+            >
+                <i class="ph-fill ph-play-circle text-lg" aria-hidden="true"></i>
+                <span>View Interactive Journey</span>
             </button>
         </div>
     </div>
 
     <!-- Default View: Vertical Timeline -->
-    <div id="mobile-timeline-wrapper" class="block space-y-8 border-l-2 border-slate-200 dark:border-slate-800 ml-3 pl-8 max-w-full overflow-hidden" aria-label="Career timeline">
-        {experience.map((job, index) => (
-            <div class="relative">
-                <div class={`absolute w-4 h-4 rounded-full ${index === 0 ? 'bg-brand-500' : 'bg-slate-300 dark:bg-slate-700'} -left-[41px] top-1.5 border-4 border-slate-50 dark:border-slate-950`}></div>
-                <div class="flex flex-col sm:flex-row sm:justify-between sm:items-baseline mb-2">
-                    <h3 class="text-xl font-bold text-slate-900 dark:text-white">{job.role}</h3>
-                    <span class={`text-sm font-semibold ${index === 0 ? 'text-brand-500 bg-brand-50 dark:bg-brand-500/10' : 'text-slate-500 bg-slate-100 dark:bg-slate-800'} px-3 py-1 rounded-full w-max mt-2 sm:mt-0`}>{job.period}</span>
+    <div id="mobile-timeline-wrapper" class="block space-y-10" aria-label="Career timeline">
+        <div class="space-y-8 border-l-2 border-slate-200 dark:border-slate-800 ml-3 pl-8 max-w-full overflow-hidden">
+            {experience.map((job, index) => (
+                <div class="relative">
+                    <div class={`absolute w-4 h-4 rounded-full ${index === 0 ? 'bg-brand-500' : 'bg-slate-300 dark:bg-slate-700'} -left-[41px] top-1.5 border-4 border-slate-50 dark:border-slate-950`}></div>
+                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-baseline mb-1.5">
+                        <h3 class="text-xl font-bold text-slate-900 dark:text-white">{job.role}</h3>
+                        <span class={`text-sm font-semibold tabular-nums ${index === 0 ? 'text-brand-500 bg-brand-50 dark:bg-brand-500/10' : 'text-slate-500 bg-slate-100 dark:bg-slate-800'} px-3 py-1 rounded-full w-max mt-2 sm:mt-0`}>{job.period}</span>
+                    </div>
+                    <h4 class="text-base font-medium text-slate-700 dark:text-slate-300 mb-3 flex flex-wrap items-center gap-2">
+                        <i class="ph-fill ph-buildings text-slate-500 dark:text-slate-400" aria-hidden="true"></i>
+                        <span>{job.company}</span>
+                        {job.location && (
+                            <>
+                                <span aria-hidden="true" class="text-slate-400">·</span>
+                                <span class="text-sm text-slate-500 dark:text-slate-400">{job.location}</span>
+                            </>
+                        )}
+                    </h4>
+                    <div class="text-slate-600 dark:text-slate-400 leading-relaxed bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                        {job.project && (
+                            <p class="text-xs font-medium text-slate-500 dark:text-slate-400 mb-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                                {job.project}
+                            </p>
+                        )}
+                        <ul class="list-disc pl-5 space-y-1.5 text-sm">
+                            {job.highlights.map(highlight => (
+                                <li>{highlight}</li>
+                            ))}
+                        </ul>
+                        {job.skillsLearned && job.skillsLearned.length > 0 && (
+                            <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2">
+                                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 mr-1">Skills learned:</span>
+                                {job.skillsLearned.map(skill => (
+                                    <span class="px-2 py-0.5 text-xs font-medium rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                        {skill}
+                                    </span>
+                                ))}
+                            </div>
+                        )}
+                    </div>
                 </div>
-                <h4 class="text-lg font-medium text-slate-700 dark:text-slate-300 mb-4 flex items-center gap-2">
-                    <i class="ph-fill ph-buildings"></i> {job.company}
-                </h4>
-                <div class="text-slate-600 dark:text-slate-400 leading-relaxed bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-                    <ul class="list-disc pl-5 space-y-1">
-                        {job.highlights.map(highlight => (
-                            <li>{highlight}</li>
-                        ))}
-                    </ul>
+            ))}
+        </div>
+
+        {education.length > 0 && (
+            <div class="pt-4">
+                <h3 class="text-xl font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
+                    <i class="ph-fill ph-graduation-cap text-brand-500" aria-hidden="true"></i>
+                    <span>Education</span>
+                </h3>
+                <div class="grid grid-cols-1 gap-4">
+                    {education.map(edu => (
+                        <div class="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                            <div>
+                                <h4 class="text-base font-bold text-slate-900 dark:text-white">{edu.degree}</h4>
+                                <p class="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+                                    {edu.institution}{edu.location ? ` · ${edu.location}` : ''}
+                                </p>
+                            </div>
+                            <span class="text-xs font-semibold tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                                {edu.period}
+                            </span>
+                        </div>
+                    ))}
                 </div>
             </div>
-        ))}
+        )}
     </div>
 
     <!-- Interactive Career Journey (Hidden by default) -->
-    <div class="hidden relative w-full bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 shadow-2xl" id="desktop-journey-container">
-
-        <!-- Controls HUD -->
-        <div class="absolute top-0 left-0 right-0 p-6 flex justify-between items-center z-20 bg-gradient-to-b from-slate-950 via-slate-950/80 to-transparent">
-            <div>
-                <h2 class="text-xl font-extrabold text-white flex items-center gap-2">
-                    <i class="ph-fill ph-game-controller text-brand-400"></i> Interactive Career Journey
+    <div
+        class="hidden relative w-full bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 shadow-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        id="desktop-journey-container"
+        tabindex="0"
+        role="region"
+        aria-label="Interactive Career Journey"
+    >
+        <!-- Top Controls HUD -->
+        <div class="absolute top-0 left-0 right-0 px-6 py-4 flex flex-wrap justify-between items-center gap-4 z-20 bg-gradient-to-b from-slate-950 via-slate-950/90 to-transparent">
+            <div class="min-w-0">
+                <h2 class="text-lg sm:text-xl font-extrabold tracking-tight text-white flex items-center gap-2">
+                    <i class="ph-fill ph-game-controller text-brand-400" aria-hidden="true"></i>
+                    <span>Interactive Career Journey</span>
                 </h2>
+                <div class="flex items-center gap-2 text-xs text-slate-400 tabular-nums mt-0.5">
+                    <span id="journey-stop-counter">Pitstop 1 / {journeyEvents.length}</span>
+                    <span aria-hidden="true">·</span>
+                    <span id="journey-active-summary" class="truncate max-w-[280px] sm:max-w-[380px]">
+                        {journeyEvents[0] ? `${journeyEvents[0].typeLabel} · ${journeyEvents[0].title}` : ''}
+                    </span>
+                </div>
             </div>
 
-            <div class="flex items-center gap-3">
-                <button id="journey-prev-btn" aria-label="Previous milestone" class="w-10 h-10 rounded-full bg-slate-800/80 hover:bg-slate-700 text-white flex items-center justify-center transition-colors border border-slate-700">
-                    <i class="ph-bold ph-caret-left"></i>
+            <div class="flex items-center gap-2.5 shrink-0">
+                <button
+                    id="journey-prev-btn"
+                    type="button"
+                    aria-label="Previous pitstop"
+                    class="w-10 h-10 rounded-full bg-slate-800/85 hover:bg-slate-700 text-white flex items-center justify-center transition-colors border border-slate-700 shrink-0"
+                >
+                    <i class="ph-bold ph-caret-left" aria-hidden="true"></i>
                 </button>
-                <button id="journey-play-btn" aria-label="Pause Journey" class="px-4 py-2 rounded-full bg-brand-500 hover:bg-brand-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-lg shadow-brand-500/20">
-                    <i id="journey-play-icon" class="ph-fill ph-pause"></i> <span id="journey-play-text">Pause Journey</span>
+                <button
+                    id="journey-play-btn"
+                    type="button"
+                    aria-label="Pause Journey"
+                    class="min-h-[40px] px-4 py-2 rounded-full bg-brand-500 hover:bg-brand-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-lg shadow-brand-500/20 whitespace-nowrap shrink-0"
+                >
+                    <i id="journey-play-icon" class="ph-fill ph-pause" aria-hidden="true"></i>
+                    <span id="journey-play-text">Pause Journey</span>
                 </button>
-                <button id="journey-next-btn" aria-label="Next milestone" class="w-10 h-10 rounded-full bg-slate-800/80 hover:bg-slate-700 text-white flex items-center justify-center transition-colors border border-slate-700">
-                    <i class="ph-bold ph-caret-right"></i>
+                <button
+                    id="journey-next-btn"
+                    type="button"
+                    aria-label="Next pitstop"
+                    class="w-10 h-10 rounded-full bg-slate-800/85 hover:bg-slate-700 text-white flex items-center justify-center transition-colors border border-slate-700 shrink-0"
+                >
+                    <i class="ph-bold ph-caret-right" aria-hidden="true"></i>
                 </button>
             </div>
         </div>
 
-        <!-- Scrollable Camera Container World -->
+        <!-- Camera Container World -->
         <div id="journey-viewport" class="w-full h-full relative overflow-hidden bg-slate-950">
-            <!-- Background Stars / Grid -->
+            <!-- Background Grid -->
             <div class="absolute inset-0 bg-[linear-gradient(to_right,#1e293b15_1px,transparent_1px),linear-gradient(to_bottom,#1e293b15_1px,transparent_1px)] bg-[size:40px_40px]"></div>
 
-            <!-- Moving World Track Layer -->
-            <div id="journey-world" class="absolute top-0 left-0 h-full w-[2800px] transition-transform duration-700 ease-in-out will-change-transform">
-
-                <div id="journey-time-axis" class="journey-time-layer absolute left-0 bottom-[4.5rem] h-12 pointer-events-none" aria-label="Career years">
+            <!-- Moving World Track Layer (camera driven directly in rAF) -->
+            <div id="journey-world" class="absolute top-0 left-0 h-full w-[2800px] will-change-transform">
+                <div id="journey-time-axis" class="journey-time-layer absolute left-0 bottom-[6.75rem] h-11 pointer-events-none" aria-label="Career years">
                     <div class="journey-time-axis-line"></div>
                     {journeyYears.map(year => (
-                        <div class="journey-time-marker" data-year={year}>
+                        <div class="journey-time-marker tabular-nums" data-year={year}>
                             <span>{year}</span>
                             <i></i>
                         </div>
                     ))}
                 </div>
 
-                <!-- Quiet architectural depth behind the route. -->
-                <svg id="journey-environment" width="2800" height="600" viewBox="0 0 2800 600" class="journey-road-layer absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true"></svg>
+                <!-- Architectural skyline backdrop -->
+                <svg id="journey-environment" width="2800" height="640" viewBox="0 0 2800 640" class="journey-road-layer absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true"></svg>
 
                 <!-- SVG Pathway Line -->
-                <svg id="journey-svg-canvas" width="2800" height="600" viewBox="0 0 2800 600" class="journey-road-layer absolute inset-0 w-full h-full pointer-events-none">
+                <svg id="journey-svg-canvas" width="2800" height="640" viewBox="0 0 2800 640" class="journey-road-layer absolute inset-0 w-full h-full pointer-events-none">
                     <defs>
                         <linearGradient id="route-body-grad" x1="0%" y1="0%" x2="100%" y2="100%">
                             <stop offset="0%" stop-color="#164e63" />
@@ -140,60 +276,178 @@ const journeyYears = Number.isFinite(firstCareerYear)
                     </defs>
                     <rect width="100%" height="100%" fill="url(#grid-pattern)" />
 
-                    <!-- Layered professional route: depth, body, travel lane, and restrained detail. -->
+                    <!-- Layered route: depth, body, travel lane, and illuminated progress line -->
                     <path id="journey-bg-shadow" fill="none" stroke="rgba(2, 6, 23, 0.8)" stroke-width="58" stroke-linecap="round" transform="translate(0, 10)"/>
                     <path id="journey-bg-path" fill="none" stroke="rgba(8, 47, 73, 0.95)" stroke-width="52" stroke-linecap="round"/>
                     <path id="journey-route-body" fill="none" stroke="url(#route-body-grad)" stroke-width="42" stroke-linecap="round"/>
                     <path id="journey-route-lane" fill="none" stroke="url(#route-lane-grad)" stroke-width="22" stroke-linecap="round"/>
                     <path id="journey-inner-path" fill="none" stroke="rgba(224, 242, 254, 0.32)" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 14"/>
-                    <path id="journey-active-path" fill="none" stroke="rgba(240, 253, 250, 0.78)" stroke-width="3" stroke-linecap="round" stroke-dasharray="0" stroke-dashoffset="0"/>
+                    <path id="journey-active-path" fill="none" stroke="rgba(240, 253, 250, 0.92)" stroke-width="4" stroke-linecap="round" stroke-dasharray="0" stroke-dashoffset="0"/>
                 </svg>
 
-                <!-- Container for Milestone Cards -->
+                <!-- Glowing Footstep Motion Trail Layer -->
+                <svg id="journey-trail-layer" width="2800" height="640" viewBox="0 0 2800 640" class="journey-trail-layer absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true"></svg>
+
+                <!-- Container for Pitstop Cards -->
                 <div id="journey-milestones-container" class="journey-events-layer absolute inset-0 w-full h-full pointer-events-none">
                     {journeyEvents.map((event, index) => (
-                        <button type="button" class="absolute stage-card pointer-events-auto opacity-0 transition-all duration-500" data-index={index} data-state="upcoming" data-placement="above" aria-label={`View ${event.type}: ${event.title}`}>
-                            <div class="w-14 h-14 rounded-2xl bg-slate-900 border-2 border-slate-700 text-slate-500 flex items-center justify-center text-2xl shadow-xl cursor-pointer transition-all duration-500 stage-icon relative z-10" data-index={index}>
-                                <i class="ph-fill ph-buildings stage-icon-inner"></i>
-                                <div class="absolute -bottom-2 -right-2 w-6 h-6 bg-emerald-500 rounded-full border-2 border-slate-900 flex items-center justify-center text-white opacity-0 transition-opacity duration-300 stage-checkmark">
-                                    <i class="ph-bold ph-check text-xs"></i>
+                        <button
+                            type="button"
+                            class="absolute stage-card pointer-events-auto opacity-0 transition-all duration-300"
+                            data-index={index}
+                            data-kind={event.kind}
+                            data-state="upcoming"
+                            data-holding="false"
+                            data-placement="above"
+                            aria-label={`Jump to ${event.typeLabel}: ${event.title} (${event.period})`}
+                        >
+                            <div
+                                class="w-12 h-12 rounded-2xl bg-slate-900 border-2 border-slate-700 text-slate-400 flex items-center justify-center text-xl shadow-xl cursor-pointer transition-all duration-300 stage-icon relative z-10"
+                                data-index={index}
+                            >
+                                {event.kind === 'job-start' && <i class="ph-fill ph-buildings stage-icon-inner" aria-hidden="true"></i>}
+                                {event.kind === 'achievement' && <i class="ph-fill ph-trophy stage-icon-inner" aria-hidden="true"></i>}
+                                {event.kind === 'skill-pitstop' && <i class="ph-fill ph-lightning stage-icon-inner" aria-hidden="true"></i>}
+                                <div class="absolute -bottom-1.5 -right-1.5 w-5 h-5 bg-emerald-500 rounded-full border-2 border-slate-900 flex items-center justify-center text-white opacity-0 transition-opacity duration-300 stage-checkmark">
+                                    <i class="ph-bold ph-check text-[10px]" aria-hidden="true"></i>
                                 </div>
                             </div>
                             <span class="stage-connector" aria-hidden="true"></span>
-                            <div class="bg-slate-900/60 border border-slate-700/50 rounded-lg p-3.5 text-center w-[min(16.5rem,calc(100vw-3rem))] shadow-[0_8px_32px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-all duration-500 stage-details cursor-pointer overflow-hidden min-h-[76px] h-auto relative before:absolute before:inset-0 before:bg-gradient-to-b before:from-white/5 before:to-transparent before:pointer-events-none">
-                                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 stage-period">{event.period}</span>
-                                <span class="block text-[10px] font-semibold uppercase tracking-wide text-cyan-400/80 stage-event-type">{event.type}</span>
-                                <h4 class="text-base font-extrabold text-slate-200 stage-role leading-tight mt-1">{event.title}</h4>
-                                <p class="text-xs font-semibold text-slate-400 stage-company mt-1">{event.supportingInfo}</p>
+                            <div class="bg-slate-900/75 border border-slate-700/60 rounded-xl p-3.5 text-left w-[min(17.5rem,calc(100vw-3rem))] shadow-[0_8px_32px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-all duration-300 stage-details cursor-pointer overflow-hidden relative before:absolute before:inset-0 before:bg-gradient-to-b before:from-white/5 before:to-transparent before:pointer-events-none">
+                                <!-- Dwell countdown hairline -->
+                                <div class="absolute top-0 left-0 right-0 h-0.5 bg-slate-800/80 overflow-hidden opacity-0 transition-opacity duration-200 stage-hold-track">
+                                    <div class="h-full bg-cyan-400 origin-left scale-x-0 stage-hold-fill"></div>
+                                </div>
+
+                                <div class="flex items-center gap-1.5 text-[11px] font-medium text-slate-400 tabular-nums stage-meta">
+                                    <span class="stage-period">{event.period}</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span class="stage-event-type">{event.typeLabel}</span>
+                                </div>
+                                <h4 class="text-sm font-bold text-slate-100 stage-role leading-snug mt-1">{event.title}</h4>
+                                <p class="text-xs text-slate-400 stage-company mt-1 leading-relaxed">{event.supportingInfo}</p>
+
+                                {event.kind === 'skill-pitstop' && event.skills.length > 0 && (
+                                    <div class="stage-skill-chips mt-2.5 flex flex-wrap gap-1.5" aria-label="Skills learned at this pitstop">
+                                        {event.skills.map((skill, skillIdx) => (
+                                            <span
+                                                class="skill-chip px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-400/30"
+                                                style={`--chip-index: ${skillIdx};`}
+                                            >
+                                                {skill}
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
                             </div>
                         </button>
                     ))}
                 </div>
 
-                <!-- Dynamic Character Sprite -->
-                <div id="journey-avatar" class="absolute top-0 left-0 w-16 h-20 transition-all duration-75 z-30 flex items-center justify-center pointer-events-none" style="offset-path: path('M0,0'); offset-distance: 0%; offset-rotate: auto; margin-top: -30px; margin-left: -10px;">
-                    <div class="journey-avatar-animation w-full h-full flex items-center justify-center">
-                        <img src="/resource/mini-character.png" alt="Career journey character" class="w-full h-full object-contain drop-shadow-[0_10px_10px_rgba(0,0,0,0.5)]" />
-                    </div>
+                <!-- Articulated Side-Profile SVG Character (Strictly Upright, Left/Right Flip Only) -->
+                <div
+                    id="journey-avatar"
+                    class="absolute top-0 left-0 w-16 h-20 z-30 flex items-center justify-center pointer-events-none"
+                    style="offset-path: path('M0,0'); offset-distance: 0%; offset-rotate: 0deg; margin-top: -35px;"
+                >
+                    <svg
+                        viewBox="0 0 64 80"
+                        class="w-full h-full overflow-visible journey-avatar-svg"
+                        role="img"
+                        aria-label="Career journey traveler"
+                    >
+                        <!-- Ground Shadow -->
+                        <ellipse cx="32" cy="75" rx="14" ry="4" fill="rgba(2, 6, 23, 0.58)" class="char-shadow" />
+
+                        <!-- Far Leg (dark slate depth) -->
+                        <g class="char-leg-far">
+                            <rect x="28" y="48" width="6.5" height="20" rx="3.2" fill="#1e293b" />
+                            <path d="M 27.5 66 Q 32 65 38 67.5 L 38 71.5 Q 32 72 27.5 71 Z" fill="#0f172a" />
+                        </g>
+
+                        <!-- Far Arm (dark slate depth) -->
+                        <g class="char-arm-far">
+                            <rect x="29.5" y="30" width="5.5" height="17" rx="2.75" fill="#334155" />
+                            <circle cx="32.2" cy="48" r="2.6" fill="#64748b" />
+                        </g>
+
+                        <!-- Upper Body Group (Backpack + Jacket + Side-Profile Head) -->
+                        <g class="char-upper-body">
+                            <!-- Explorer Backpack -->
+                            <rect x="17" y="29" width="8.5" height="19" rx="3.5" fill="#0f172a" stroke="#1e293b" stroke-width="1" />
+                            <line x1="19" y1="34" x2="23.5" y2="34" stroke="#14b8a6" stroke-width="1.6" stroke-linecap="round" />
+
+                            <!-- Torso / Jacket -->
+                            <rect x="24" y="27" width="15" height="23" rx="6" fill="#334155" />
+                            <path d="M 32 27 L 39 29 L 39 48 L 32 49 Z" fill="#1e293b" />
+                            <!-- Teal Jacket Trim -->
+                            <line x1="35.5" y1="30" x2="35.5" y2="46" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" />
+
+                            <!-- Side-Profile Head & Helmet/Visor facing right -->
+                            <circle cx="32" cy="17" r="9.5" fill="#e2e8f0" />
+                            <!-- Cap / Hair Crown sweeping back -->
+                            <path d="M 22.5 16.5 C 22 9.5, 29 6.5, 37.5 8.5 C 40.5 9.2, 42.5 11.5, 43 13 L 34 13.5 C 29 13.5, 26 15, 24 18.5 Z" fill="#0f172a" />
+                            <!-- Forward Visor -->
+                            <path d="M 33.5 14 L 42 14.5 C 43 15.5, 42.8 18, 40.8 18.5 L 34 18.5 Z" fill="#2dd4bf" />
+                            <!-- Side Headset / Earpiece -->
+                            <rect x="27" y="14.5" width="4" height="5.5" rx="2" fill="#0d9488" />
+                        </g>
+
+                        <!-- Near Leg (lighter foreground) -->
+                        <g class="char-leg-near">
+                            <rect x="28.5" y="48" width="7" height="20.5" rx="3.5" fill="#475569" />
+                            <path d="M 28 66.5 Q 33.5 65.5 39.5 68 L 39.5 72 Q 33.5 72.5 28 71.5 Z" fill="#0f172a" />
+                            <line x1="28.5" y1="71.2" x2="39" y2="71.2" stroke="#2dd4bf" stroke-width="1.6" stroke-linecap="round" />
+                        </g>
+
+                        <!-- Near Arm (lighter foreground) -->
+                        <g class="char-arm-near">
+                            <rect x="29" y="30" width="6" height="17.5" rx="3" fill="#64748b" />
+                            <circle cx="32" cy="48.5" r="2.8" fill="#cbd5e1" />
+                        </g>
+                    </svg>
                 </div>
             </div>
 
-            <!-- Scrubber Progress Bar -->
-            <div class="absolute bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-2xl">
-                <div class="h-2 w-full bg-slate-800 rounded-full overflow-hidden shadow-inner cursor-pointer" id="journey-scrubber-bg">
-                    <div id="journey-progress-bar" class="h-full bg-gradient-to-r from-cyan-500 to-brand-500 w-0 transition-all duration-300 rounded-full"></div>
+            <!-- Bottom HUD: Collected Skills Tray + Interactive Scrubber -->
+            <div class="absolute bottom-0 left-0 right-0 px-6 pb-4 pt-6 z-20 bg-gradient-to-t from-slate-950 via-slate-950/95 to-transparent">
+                <div class="w-full max-w-3xl mx-auto space-y-2.5">
+                    <!-- Collected Skills Tray -->
+                    <div class="flex items-center gap-3 px-3.5 py-2 rounded-xl bg-slate-900/80 border border-slate-800/90 backdrop-blur-md">
+                        <div class="flex items-center gap-2 shrink-0 text-xs font-semibold text-slate-300">
+                            <i class="ph-fill ph-lightning text-emerald-400 text-sm" aria-hidden="true"></i>
+                            <span>Skills Unlocked</span>
+                            <span id="journey-skills-count" class="tabular-nums text-emerald-300 font-bold">0 / {allUniqueSkills.length}</span>
+                        </div>
+                        <div class="w-px h-4 bg-slate-800 shrink-0" aria-hidden="true"></div>
+                        <div
+                            id="journey-collected-skills"
+                            class="flex-1 flex items-center gap-1.5 overflow-x-auto hide-scrollbar min-h-[26px]"
+                            aria-live="polite"
+                        >
+                            <span id="journey-skills-empty" class="text-xs text-slate-500 whitespace-nowrap">
+                                Reach a skill pitstop to unlock skills along the route
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Scrubber Progress Bar -->
+                    <div class="relative flex items-center h-6">
+                        <div class="h-2 w-full bg-slate-800 rounded-full overflow-hidden shadow-inner cursor-pointer" id="journey-scrubber-bg">
+                            <div id="journey-progress-bar" class="h-full bg-gradient-to-r from-cyan-500 to-brand-500 w-0 rounded-full pointer-events-none"></div>
+                        </div>
+                        <!-- Interactive pitstop markers on scrubber -->
+                        <div id="journey-scrubber-nodes" class="absolute inset-0 pointer-events-none"></div>
+                    </div>
                 </div>
-                <!-- Mini nodes for scrubber -->
-                <div id="journey-scrubber-nodes" class="absolute top-1/2 -translate-y-1/2 left-0 w-full h-0 pointer-events-none"></div>
             </div>
         </div>
     </div>
 </section>
 
-<!-- Pass experience data to client-side script -->
 <style>
     #desktop-journey-container {
-        height: clamp(600px, 72vh, 760px);
+        height: clamp(620px, 74vh, 780px);
     }
     #journey-viewport {
         height: 100%;
@@ -217,6 +471,10 @@ const journeyYears = Number.isFinite(firstCareerYear)
             display: none;
         }
     }
+
+    .hide-scrollbar::-webkit-scrollbar { display: none; }
+    .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
     .stage-card {
         width: 0;
         height: 0;
@@ -243,7 +501,7 @@ const journeyYears = Number.isFinite(firstCareerYear)
     }
     .stage-details {
         position: absolute;
-        left: var(--card-left, -9rem);
+        left: var(--card-left, -8.75rem);
         top: var(--card-top, 4.5rem);
         z-index: 2;
     }
@@ -258,11 +516,14 @@ const journeyYears = Number.isFinite(firstCareerYear)
         transform: translateX(-50%) rotate(var(--connector-angle, 0deg));
         z-index: 1;
     }
+
+    /* Pitstop States */
     .stage-card[data-state="upcoming"] {
-        filter: saturate(0.35) opacity(0.72);
+        filter: saturate(0.4) opacity(0.75);
     }
     .stage-card[data-state="upcoming"] .stage-icon {
         border-color: #475569;
+        color: #94a3b8;
         box-shadow: 0 0 8px rgba(71, 85, 105, 0.2);
     }
     .stage-card[data-state="active"] {
@@ -270,46 +531,196 @@ const journeyYears = Number.isFinite(firstCareerYear)
         z-index: 40;
     }
     .stage-card[data-state="completed"] {
-        filter: saturate(0.75) opacity(0.88);
+        filter: saturate(0.85) opacity(0.92);
     }
 
-    .stage-card[data-state="active"] .stage-icon {
+    /* Typed active accents paired with labels/icons */
+    .stage-card[data-state="active"][data-kind="job-start"] .stage-icon {
         border-color: #38bdf8;
         color: #38bdf8;
-        box-shadow: 0 0 0 7px rgba(56, 189, 248, 0.08), 0 0 22px rgba(56, 189, 248, 0.45), inset 0 0 10px rgba(56, 189, 248, 0.2);
+        box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.1), 0 0 22px rgba(56, 189, 248, 0.45);
     }
+    .stage-card[data-state="active"][data-kind="achievement"] .stage-icon {
+        border-color: #fbbf24;
+        color: #fbbf24;
+        box-shadow: 0 0 0 6px rgba(251, 191, 36, 0.1), 0 0 22px rgba(251, 191, 36, 0.4);
+    }
+    .stage-card[data-state="active"][data-kind="skill-pitstop"] .stage-icon {
+        border-color: #34d399;
+        color: #34d399;
+        box-shadow: 0 0 0 6px rgba(52, 211, 153, 0.12), 0 0 22px rgba(52, 211, 153, 0.45);
+    }
+
     .stage-card[data-state="active"] .stage-icon::before {
         content: '';
         position: absolute;
-        inset: -9px;
+        inset: -8px;
         border: 1px solid rgba(103, 232, 249, 0.45);
         border-radius: 1rem;
-        animation: milestone-pulse 2.8s ease-out infinite;
+        animation: milestone-pulse 2.6s ease-out infinite;
     }
+    .stage-card[data-state="active"][data-kind="skill-pitstop"] .stage-icon::before {
+        border-color: rgba(52, 211, 153, 0.5);
+    }
+    .stage-card[data-state="active"][data-kind="achievement"] .stage-icon::before {
+        border-color: rgba(251, 191, 36, 0.45);
+    }
+
     .stage-card[data-state="completed"] .stage-icon {
         border-color: #14b8a6;
-        color: #14b8a6;
+        color: #2dd4bf;
         box-shadow: 0 0 12px rgba(20, 184, 166, 0.2);
     }
 
     .stage-card[data-state="active"] .stage-details {
-        background-color: rgba(15, 23, 42, 0.92);
+        background-color: rgba(15, 23, 42, 0.94);
         border-color: rgba(56, 189, 248, 0.55);
-        box-shadow: 0 12px 40px rgba(0,0,0,0.6), 0 0 20px rgba(56, 189, 248, 0.18);
-        max-height: 160px;
-        overflow-y: auto;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65), 0 0 20px rgba(56, 189, 248, 0.16);
     }
+    .stage-card[data-state="active"][data-kind="achievement"] .stage-details {
+        border-color: rgba(251, 191, 36, 0.5);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65), 0 0 20px rgba(251, 191, 36, 0.12);
+    }
+    .stage-card[data-state="active"][data-kind="skill-pitstop"] .stage-details {
+        border-color: rgba(52, 211, 153, 0.55);
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65), 0 0 20px rgba(52, 211, 153, 0.15);
+    }
+
     .stage-card[data-state="active"] .stage-period { color: #38bdf8; }
+    .stage-card[data-state="active"][data-kind="achievement"] .stage-event-type { color: #fcd34d; }
+    .stage-card[data-state="active"][data-kind="skill-pitstop"] .stage-event-type { color: #6ee7b7; }
     .stage-card[data-state="active"] .stage-role { color: #ffffff; }
     .stage-card[data-state="active"] .stage-company { color: #cbd5e1; }
-    .stage-card[data-state="active"] .stage-expanded-content { opacity: 1; }
     .stage-card[data-state="completed"] .stage-checkmark { opacity: 1; }
+    .stage-card[data-holding="true"] .stage-hold-track { opacity: 1; }
+
+    /* Skill Chip Pop-in on Arrival at Skill Pitstop */
+    .stage-card[data-kind="skill-pitstop"] .skill-chip {
+        opacity: 0;
+        transform: translateY(6px) scale(0.92);
+        transition: opacity 220ms ease, transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+        transition-delay: calc(var(--chip-index, 0) * 65ms);
+    }
+    .stage-card[data-kind="skill-pitstop"][data-state="active"] .skill-chip,
+    .stage-card[data-kind="skill-pitstop"][data-state="completed"] .skill-chip {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+    .stage-card[data-kind="skill-pitstop"][data-state="upcoming"] .stage-skill-chips {
+        max-height: 0;
+        margin-top: 0;
+        overflow: hidden;
+        opacity: 0;
+    }
+    .stage-card[data-kind="skill-pitstop"][data-state="active"] .stage-skill-chips,
+    .stage-card[data-kind="skill-pitstop"][data-state="completed"] .stage-skill-chips {
+        max-height: 120px;
+        opacity: 1;
+        transition: max-height 240ms ease, opacity 220ms ease;
+    }
 
     .stage-card[data-placement="below"] .stage-connector {
         transform: translateX(-50%);
     }
     .stage-card[data-placement="above"] .stage-connector {
         transform: translate(-50%, -100%);
+    }
+
+    /* Collected Skills Tray chip entrance */
+    @keyframes tray-chip-in {
+        0% { opacity: 0; transform: translateY(5px) scale(0.9); }
+        100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .tray-skill-chip {
+        animation: tray-chip-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    /* Glowing Footstep Trail Fade */
+    @keyframes footstep-fade {
+        0% { opacity: 0.9; transform: scale(1); }
+        100% { opacity: 0; transform: scale(0.45); }
+    }
+    .trail-step {
+        opacity: 0;
+        transform-box: fill-box;
+        transform-origin: center;
+    }
+    .trail-step.trail-active {
+        animation: footstep-fade 650ms ease-out forwards;
+    }
+
+    /* Articulated Side-Profile Walk Cycle */
+    .journey-avatar-svg {
+        transform-origin: center center;
+        transition: transform 180ms ease;
+        filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.45));
+    }
+    .facing-left .journey-avatar-svg {
+        transform: scaleX(-1);
+    }
+
+    .char-upper-body {
+        transform-origin: 31px 44px;
+        animation: char-idle-breathe 2.6s ease-in-out infinite;
+    }
+    .char-leg-near,
+    .char-leg-far {
+        transform-origin: 31px 49px;
+    }
+    .char-arm-near,
+    .char-arm-far {
+        transform-origin: 31px 31px;
+    }
+    .char-shadow {
+        transform-origin: 32px 75px;
+    }
+
+    @keyframes char-idle-breathe {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-1.5px); }
+    }
+    @keyframes char-stride-bob {
+        0%, 50%, 100% { transform: translateY(0) rotate(2deg); }
+        25%, 75% { transform: translateY(-2.8px) rotate(3deg); }
+    }
+    @keyframes char-leg-swing-a {
+        0%, 100% { transform: rotate(23deg); }
+        50% { transform: rotate(-23deg); }
+    }
+    @keyframes char-leg-swing-b {
+        0%, 100% { transform: rotate(-23deg); }
+        50% { transform: rotate(23deg); }
+    }
+    @keyframes char-arm-swing-a {
+        0%, 100% { transform: rotate(-20deg); }
+        50% { transform: rotate(20deg); }
+    }
+    @keyframes char-arm-swing-b {
+        0%, 100% { transform: rotate(20deg); }
+        50% { transform: rotate(-20deg); }
+    }
+    @keyframes char-shadow-stride {
+        0%, 50%, 100% { transform: scaleX(1); opacity: 0.62; }
+        25%, 75% { transform: scaleX(0.82); opacity: 0.42; }
+    }
+
+    .is-moving .char-upper-body {
+        animation: char-stride-bob 0.56s ease-in-out infinite;
+    }
+    .is-moving .char-leg-near {
+        animation: char-leg-swing-a 0.56s ease-in-out infinite;
+    }
+    .is-moving .char-leg-far {
+        animation: char-leg-swing-b 0.56s ease-in-out infinite;
+    }
+    .is-moving .char-arm-near {
+        animation: char-arm-swing-a 0.56s ease-in-out infinite;
+    }
+    .is-moving .char-arm-far {
+        animation: char-arm-swing-b 0.56s ease-in-out infinite;
+    }
+    .is-moving .char-shadow {
+        animation: char-shadow-stride 0.56s ease-in-out infinite;
     }
 
     #journey-play-btn:focus-visible,
@@ -319,21 +730,12 @@ const journeyYears = Number.isFinite(firstCareerYear)
         outline-offset: 3px;
     }
     #journey-prev-btn:disabled,
-    #journey-next-btn:disabled,
-    #journey-play-btn:disabled {
+    #journey-next-btn:disabled {
         cursor: not-allowed;
         opacity: 0.45;
     }
     #journey-environment {
         opacity: 0.62;
-    }
-    .environment-window {
-        fill: rgba(103, 232, 249, 0.35);
-    }
-    .environment-beacon {
-        fill: none;
-        stroke: rgba(94, 234, 212, 0.28);
-        stroke-width: 2;
     }
 
     @keyframes milestone-pulse {
@@ -342,29 +744,35 @@ const journeyYears = Number.isFinite(firstCareerYear)
     }
     @media (prefers-reduced-motion: reduce) {
         #desktop-journey-container,
-        #journey-world,
         .stage-card,
         .stage-details,
+        .skill-chip,
+        .tray-skill-chip,
         #journey-progress-bar {
             transition: none !important;
+            animation: none !important;
         }
         .stage-card[data-state="active"] .stage-icon::before {
             animation: none;
             opacity: 0.45;
         }
+        .stage-card[data-kind="skill-pitstop"] .skill-chip,
+        .stage-card[data-kind="skill-pitstop"] .stage-skill-chips {
+            opacity: 1 !important;
+            max-height: none !important;
+            transform: none !important;
+        }
+        .char-upper-body,
+        .is-moving .char-upper-body,
+        .is-moving .char-leg-near,
+        .is-moving .char-leg-far,
+        .is-moving .char-arm-near,
+        .is-moving .char-arm-far,
+        .is-moving .char-shadow {
+            animation: none !important;
+        }
     }
 
-    @keyframes avatar-idle {
-        0%, 100% { transform: translateY(0) scale(1); }
-        50% { transform: translateY(-2px) scale(1.01); }
-    }
-    @keyframes avatar-travel {
-        0%, 100% { transform: translateY(0) scale(1); }
-        50% { transform: translateY(-3px) scale(1.015); }
-    }
-    .journey-avatar-animation {
-        animation: avatar-idle 2.8s ease-in-out infinite;
-    }
     #journey-time-axis {
         width: 100%;
         color: rgba(186, 230, 253, 0.68);
@@ -375,6 +783,9 @@ const journeyYears = Number.isFinite(firstCareerYear)
     .journey-road-layer {
         z-index: 1;
     }
+    .journey-trail-layer {
+        z-index: 2;
+    }
     .journey-events-layer {
         z-index: 5;
     }
@@ -382,7 +793,7 @@ const journeyYears = Number.isFinite(firstCareerYear)
         position: absolute;
         left: 0;
         right: 0;
-        top: 2rem;
+        top: 1.85rem;
         height: 1px;
         background: linear-gradient(to right, transparent, rgba(103, 232, 249, 0.42) 8%, rgba(103, 232, 249, 0.42) 92%, transparent);
     }
@@ -398,7 +809,7 @@ const journeyYears = Number.isFinite(firstCareerYear)
         display: block;
         width: 1px;
         height: 0.65rem;
-        margin: 0.35rem auto 0;
+        margin: 0.3rem auto 0;
         background: rgba(103, 232, 249, 0.7);
     }
     @media (max-width: 767px) {
@@ -406,20 +817,12 @@ const journeyYears = Number.isFinite(firstCareerYear)
             display: none;
         }
     }
-    .is-moving .journey-avatar-animation {
-        animation: avatar-travel 0.55s ease-in-out infinite;
-    }
-    @media (prefers-reduced-motion: reduce) {
-        .journey-avatar-animation,
-        .is-moving .journey-avatar-animation {
-            animation: none;
-        }
-    }
 </style>
 
-<script is:inline define:vars={{ experienceData: journeyEvents, yearData: journeyYears }}>
+<script is:inline define:vars={{ experienceData: journeyEvents, yearData: journeyYears, totalSkillsCount: allUniqueSkills.length }}>
     window.careerExperienceData = experienceData;
     window.careerJourneyYears = yearData;
+    window.careerTotalSkillsCount = totalSkillsCount;
 </script>
 
 <script is:inline>
@@ -427,9 +830,13 @@ const journeyYears = Number.isFinite(firstCareerYear)
         const data = window.careerExperienceData || [];
         const count = data.length;
         const journeyYears = window.careerJourneyYears || [];
+        const totalSkillsCount = window.careerTotalSkillsCount || 0;
 
+        const container = document.getElementById('desktop-journey-container');
+        const journeyViewport = document.getElementById('journey-viewport');
         const world = document.getElementById('journey-world');
         const svgCanvas = document.getElementById('journey-svg-canvas');
+        const trailLayer = document.getElementById('journey-trail-layer');
         const bgPath = document.getElementById('journey-bg-path');
         const bgShadow = document.getElementById('journey-bg-shadow');
         const environment = document.getElementById('journey-environment');
@@ -440,14 +847,75 @@ const journeyYears = Number.isFinite(firstCareerYear)
         const avatar = document.getElementById('journey-avatar');
         const timeAxis = document.getElementById('journey-time-axis');
         const timeMarkers = document.querySelectorAll('.journey-time-marker');
-        const cards = document.querySelectorAll('.stage-card');
+        const scrubberNodes = document.getElementById('journey-scrubber-nodes');
+        const stopCounter = document.getElementById('journey-stop-counter');
+        const activeSummary = document.getElementById('journey-active-summary');
+        const collectedSkillsContainer = document.getElementById('journey-collected-skills');
+        const skillsCountEl = document.getElementById('journey-skills-count');
+        const cards = Array.from(document.querySelectorAll('.stage-card'));
+
+        const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
         let points = [];
         let pathD = '';
         let worldWidth = 0;
-        let routeHeight = 600;
+        let viewportWidth = 1000;
+        let routeHeight = 640;
         let routeLength = 0;
         let milestoneProgress = [];
+
+        // Footstep Trail Pool
+        const TRAIL_POOL_SIZE = 14;
+        const TRAIL_STEP_SPACING_PX = 26;
+        const trailPool = [];
+        let trailPoolCursor = 0;
+        let lastTrailArcLen = -999;
+
+        function initTrailPool() {
+            if (!trailLayer || trailPool.length > 0) return;
+            const ns = 'http://www.w3.org/2000/svg';
+            for (let i = 0; i < TRAIL_POOL_SIZE; i++) {
+                const g = document.createElementNS(ns, 'g');
+                g.setAttribute('class', 'trail-step');
+
+                const halo = document.createElementNS(ns, 'ellipse');
+                halo.setAttribute('cx', '0');
+                halo.setAttribute('cy', '0');
+                halo.setAttribute('rx', '8');
+                halo.setAttribute('ry', '3.5');
+                halo.setAttribute('fill', 'rgba(45, 212, 191, 0.28)');
+
+                const core = document.createElementNS(ns, 'ellipse');
+                core.setAttribute('cx', '0');
+                core.setAttribute('cy', '0');
+                core.setAttribute('rx', '4');
+                core.setAttribute('ry', '1.8');
+                core.setAttribute('fill', 'rgba(165, 243, 252, 0.85)');
+
+                g.appendChild(halo);
+                g.appendChild(core);
+                trailLayer.appendChild(g);
+                trailPool.push(g);
+            }
+        }
+
+        function spawnTrailStep(arcLen) {
+            if (prefersReducedMotion || !activePath || !routeLength || trailPool.length === 0) return;
+            const pt = activePath.getPointAtLength(Math.max(0, Math.min(routeLength, arcLen)));
+            const el = trailPool[trailPoolCursor];
+            trailPoolCursor = (trailPoolCursor + 1) % TRAIL_POOL_SIZE;
+
+            el.setAttribute('transform', `translate(${pt.x.toFixed(1)}, ${(pt.y + 4).toFixed(1)})`);
+            el.classList.remove('trail-active');
+            // Force reflow so pooled SVG step restarts fade cleanly
+            void el.getBoundingClientRect();
+            el.classList.add('trail-active');
+        }
+
+        function clearTrail() {
+            lastTrailArcLen = -999;
+            trailPool.forEach(el => el.classList.remove('trail-active'));
+        }
 
         function renderEnvironment(layoutPoints, layoutWidth) {
             if (!environment) return;
@@ -456,10 +924,10 @@ const journeyYears = Number.isFinite(firstCareerYear)
             let structureIndex = 0;
             for (let x = structureSpacing / 2; x < layoutWidth; x += structureSpacing) {
                 const width = 34 + (structureIndex % 3) * 14;
-                const height = 58 + (structureIndex % 4) * 22;
-                const baseY = routeHeight - 40;
+                const height = 56 + (structureIndex % 4) * 20;
+                const baseY = routeHeight - 96;
                 const topY = baseY - height;
-                scenery += `<g opacity="${0.28 + (structureIndex % 3) * 0.08}"><rect x="${x}" y="${topY}" width="${width}" height="${height}" rx="4" fill="rgba(15, 118, 110, 0.18)" stroke="rgba(103, 232, 249, 0.16)"/><path d="M ${x + width / 2} ${topY - 18} L ${x + width / 2} ${topY} M ${x + width / 2 - 7} ${topY - 10} L ${x + width / 2} ${topY - 18} L ${x + width / 2 + 7} ${topY - 10}" stroke="rgba(103, 232, 249, 0.24)" fill="none"/><rect x="${x + 9}" y="${topY + 14}" width="5" height="5" fill="rgba(103, 232, 249, 0.35)"/><rect x="${x + width - 14}" y="${topY + 14}" width="5" height="5" fill="rgba(103, 232, 249, 0.35)"/><rect x="${x + 9}" y="${topY + 30}" width="5" height="5" fill="rgba(103, 232, 249, 0.35)"/></g>`;
+                scenery += `<g opacity="${0.26 + (structureIndex % 3) * 0.08}"><rect x="${x}" y="${topY}" width="${width}" height="${height}" rx="4" fill="rgba(15, 118, 110, 0.18)" stroke="rgba(103, 232, 249, 0.16)"/><path d="M ${x + width / 2} ${topY - 18} L ${x + width / 2} ${topY} M ${x + width / 2 - 7} ${topY - 10} L ${x + width / 2} ${topY - 18} L ${x + width / 2 + 7} ${topY - 10}" stroke="rgba(103, 232, 249, 0.24)" fill="none"/><rect x="${x + 9}" y="${topY + 14}" width="5" height="5" fill="rgba(103, 232, 249, 0.35)"/><rect x="${x + width - 14}" y="${topY + 14}" width="5" height="5" fill="rgba(103, 232, 249, 0.35)"/><rect x="${x + 9}" y="${topY + 30}" width="5" height="5" fill="rgba(103, 232, 249, 0.35)"/></g>`;
                 structureIndex += 1;
             }
             layoutPoints.forEach(point => {
@@ -470,9 +938,8 @@ const journeyYears = Number.isFinite(firstCareerYear)
 
         function positionTimeAxis() {
             if (!activePath || !timeAxis || !journeyYears.length || !routeLength) return;
-            const eventYears = data.map(event => Number(event.period.match(/\d{4}/)?.[0])).filter(Number.isFinite);
-            const startYear = Math.min(...eventYears);
-            const endYear = Math.max(...eventYears);
+            const startYear = Math.min(...journeyYears);
+            const endYear = Math.max(...journeyYears);
             const yearSpan = endYear - startYear;
             timeMarkers.forEach(marker => {
                 const year = Number(marker.getAttribute('data-year'));
@@ -482,13 +949,14 @@ const journeyYears = Number.isFinite(firstCareerYear)
             });
         }
 
-        function generateCareerLayout(viewportWidth, viewportHeight) {
+        function generateCareerLayout(measuredWidth, measuredHeight) {
             const safeCount = Math.max(1, count);
-            const horizontalPadding = Math.min(260, Math.max(120, viewportWidth * 0.16));
-            const segmentSpacing = Math.min(680, Math.max(300, viewportWidth * (safeCount > 6 ? 0.42 : 0.62)));
-            const generatedHeight = Math.max(600, Math.min(760, viewportHeight || 600));
-            const centerY = generatedHeight * 0.58;
-            const amplitude = Math.min(92, Math.max(68, viewportHeight * 0.16));
+            const safeWidth = Math.max(320, measuredWidth || window.innerWidth);
+            const horizontalPadding = Math.min(260, Math.max(140, safeWidth * 0.16));
+            const segmentSpacing = Math.min(520, Math.max(300, safeWidth * (safeCount > 6 ? 0.36 : 0.48)));
+            const generatedHeight = Math.max(620, Math.min(780, measuredHeight || 640));
+            const centerY = generatedHeight * 0.49;
+            const amplitude = Math.min(72, Math.max(54, generatedHeight * 0.115));
             const generatedPoints = [];
 
             for (let index = 0; index < safeCount; index += 1) {
@@ -514,48 +982,49 @@ const journeyYears = Number.isFinite(firstCareerYear)
                 points: generatedPoints,
                 pathD: generatedPath,
                 routeHeight: generatedHeight,
-                worldWidth: Math.max(viewportWidth, horizontalPadding * 2 + (safeCount - 1) * segmentSpacing + horizontalPadding)
+                viewportWidth: safeWidth,
+                worldWidth: Math.max(safeWidth, horizontalPadding * 2 + (safeCount - 1) * segmentSpacing + horizontalPadding)
             };
         }
 
         function positionMilestoneCards() {
             const placedCards = [];
             const minX = 24;
-            const minY = 88;
-            const maxY = Math.min(routeHeight * 0.48, routeHeight - 86);
+            const minY = 86;
+            const maxY = routeHeight - 122;
 
             cards.forEach(card => {
-                const index = parseInt(card.getAttribute('data-index'));
+                const index = parseInt(card.getAttribute('data-index') || '0', 10);
                 const point = points[index];
                 const detailCard = card.querySelector('.stage-details');
                 if (!point || !detailCard) return;
 
-                const cardWidth = detailCard.offsetWidth || 288;
-                    const cardHeight = detailCard.offsetHeight || 76;
-                const sideOptions = ['above', 'below'];
-                const candidateOffsets = [0, -cardWidth * 0.62, cardWidth * 0.62];
+                const cardWidth = detailCard.offsetWidth || 280;
+                const cardHeight = Math.max(92, detailCard.offsetHeight || 110);
+                const preferredOrder = point.y < routeHeight * 0.5 ? ['below', 'above'] : ['above', 'below'];
+                const candidateOffsets = [0, -cardWidth * 0.56, cardWidth * 0.56];
                 let selected = null;
 
-                sideOptions.forEach((side, sideIndex) => {
+                preferredOrder.forEach((side, sideIndex) => {
                     candidateOffsets.forEach(offset => {
                         if (selected) return;
                         const cardX = Math.max(minX, Math.min(worldWidth - cardWidth - minX, point.x - cardWidth / 2 + offset));
-                        const preferredY = side === 'below' ? point.y + 54 : point.y - cardHeight - 54;
+                        const preferredY = side === 'below' ? point.y + 52 : point.y - cardHeight - 52;
                         const cardY = Math.max(minY, Math.min(maxY - cardHeight, preferredY));
                         const box = { x: cardX, y: cardY, width: cardWidth, height: cardHeight };
                         const overlaps = placedCards.some(previous => (
-                            box.x < previous.x + previous.width + 16 &&
-                            box.x + box.width + 16 > previous.x &&
-                            box.y < previous.y + previous.height + 16 &&
-                            box.y + box.height + 16 > previous.y
+                            box.x < previous.x + previous.width + 18 &&
+                            box.x + box.width + 18 > previous.x &&
+                            box.y < previous.y + previous.height + 18 &&
+                            box.y + box.height + 18 > previous.y
                         ));
-                        if (!overlaps || (sideIndex === sideOptions.length - 1 && offset === candidateOffsets[candidateOffsets.length - 1])) {
+                        if (!overlaps || (sideIndex === preferredOrder.length - 1 && offset === candidateOffsets[candidateOffsets.length - 1])) {
                             selected = { ...box, side };
                         }
                     });
                 });
 
-                if (!selected) selected = { x: minX, y: minY, width: cardWidth, height: cardHeight, side: sideOptions[0] };
+                if (!selected) selected = { x: minX, y: minY, width: cardWidth, height: cardHeight, side: preferredOrder[0] };
                 placedCards.push(selected);
 
                 const targetX = selected.x + selected.width / 2;
@@ -570,24 +1039,113 @@ const journeyYears = Number.isFinite(firstCareerYear)
             });
         }
 
-        function applyCareerLayout(viewportWidth, viewportHeight) {
-            const layout = generateCareerLayout(viewportWidth, viewportHeight);
+        function renderScrubberNodes() {
+            if (!scrubberNodes) return;
+            scrubberNodes.innerHTML = '';
+            data.forEach((event, idx) => {
+                const pct = (milestoneProgress[idx] ?? 0) * 100;
+                const marker = document.createElement('button');
+                marker.type = 'button';
+                marker.className = 'scrubber-node pointer-events-auto absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-6 flex items-center justify-center rounded-full group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400';
+                marker.style.left = `${pct}%`;
+                marker.dataset.index = String(idx);
+                marker.setAttribute('aria-label', `Jump to ${event.typeLabel}: ${event.title}`);
+                marker.innerHTML = `
+                    <span class="scrubber-dot w-2.5 h-2.5 rounded-full bg-slate-500 border-2 border-slate-950 transition-transform duration-150 group-hover:scale-125"></span>
+                    <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-200 text-[10px] font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity shadow-md">
+                        ${event.typeLabel} · ${event.period}
+                    </span>
+                `;
+                marker.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    window.journeyController?.goTo(idx);
+                });
+                scrubberNodes.appendChild(marker);
+            });
+        }
+
+        let lastRenderedSkillsKey = '';
+        function updateCollectedSkillsTray(upToIndex) {
+            if (!collectedSkillsContainer || !skillsCountEl) return;
+
+            const unlocked = [];
+            const seen = new Set();
+            const newlyUnlocked = new Set();
+
+            for (let i = 0; i <= upToIndex && i < data.length; i++) {
+                const evt = data[i];
+                if (evt && evt.kind === 'skill-pitstop' && Array.isArray(evt.skills)) {
+                    evt.skills.forEach(skill => {
+                        if (!seen.has(skill)) {
+                            seen.add(skill);
+                            unlocked.push(skill);
+                            if (i === upToIndex) {
+                                newlyUnlocked.add(skill);
+                            }
+                        }
+                    });
+                }
+            }
+
+            skillsCountEl.textContent = `${unlocked.length} / ${totalSkillsCount}`;
+            const stateKey = `${unlocked.join('|')}#${Array.from(newlyUnlocked).join('|')}`;
+            if (stateKey === lastRenderedSkillsKey) return;
+            lastRenderedSkillsKey = stateKey;
+
+            if (unlocked.length === 0) {
+                collectedSkillsContainer.innerHTML = '<span class="text-xs text-slate-500 whitespace-nowrap">Reach a skill pitstop to unlock skills along the route</span>';
+                return;
+            }
+
+            collectedSkillsContainer.innerHTML = '';
+            unlocked.forEach((skill, idx) => {
+                const chip = document.createElement('span');
+                const isNew = newlyUnlocked.has(skill);
+                chip.className = isNew
+                    ? 'tray-skill-chip px-2 py-0.5 rounded-md text-[11px] font-semibold whitespace-nowrap shrink-0 bg-emerald-500/20 text-emerald-200 border border-emerald-400/50'
+                    : 'px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 bg-slate-800/90 text-slate-300 border border-slate-700/80';
+                if (isNew) {
+                    chip.style.animationDelay = `${idx * 25}ms`;
+                }
+                chip.textContent = skill;
+                collectedSkillsContainer.appendChild(chip);
+            });
+            collectedSkillsContainer.scrollLeft = collectedSkillsContainer.scrollWidth;
+        }
+
+        function syncCameraToProgress(progress) {
+            if (!world) return;
+            const routePoint = activePath && routeLength ? activePath.getPointAtLength(progress * routeLength) : points[0];
+            const cx = routePoint ? routePoint.x : 0;
+            const halfScreen = viewportWidth / 2;
+            const maxCameraScroll = Math.max(0, worldWidth - viewportWidth);
+            let cameraX = 0;
+            if (cx > halfScreen && cx < (worldWidth - halfScreen)) {
+                cameraX = cx - halfScreen;
+            } else if (cx >= (worldWidth - halfScreen)) {
+                cameraX = maxCameraScroll;
+            }
+            world.style.transform = `translate3d(-${cameraX}px, 0, 0)`;
+        }
+
+        function applyCareerLayout(measuredWidth, measuredHeight) {
+            const layout = generateCareerLayout(measuredWidth, measuredHeight);
             points = layout.points;
             pathD = layout.pathD;
             routeHeight = layout.routeHeight;
+            viewportWidth = layout.viewportWidth;
             worldWidth = layout.worldWidth;
 
             if (world) world.style.width = `${worldWidth}px`;
-            if (svgCanvas) {
-                svgCanvas.setAttribute('width', worldWidth);
-                svgCanvas.setAttribute('height', routeHeight);
-                svgCanvas.setAttribute('viewBox', `0 0 ${worldWidth} ${routeHeight}`);
-            }
-            if (environment) {
-                environment.setAttribute('width', worldWidth);
-                environment.setAttribute('height', routeHeight);
-                environment.setAttribute('viewBox', `0 0 ${worldWidth} ${routeHeight}`);
-            }
+            [svgCanvas, environment, trailLayer].forEach(layer => {
+                if (layer) {
+                    layer.setAttribute('width', String(worldWidth));
+                    layer.setAttribute('height', String(routeHeight));
+                    layer.setAttribute('viewBox', `0 0 ${worldWidth} ${routeHeight}`);
+                }
+            });
+
+            initTrailPool();
             renderEnvironment(points, worldWidth);
 
             [bgPath, bgShadow, routeBody, routeLane, innerPath, activePath].forEach(route => {
@@ -596,8 +1154,8 @@ const journeyYears = Number.isFinite(firstCareerYear)
 
             if (activePath) {
                 routeLength = activePath.getTotalLength();
-                activePath.style.strokeDasharray = routeLength;
-                activePath.style.strokeDashoffset = routeLength * (1 - currentProgress);
+                activePath.style.strokeDasharray = String(routeLength);
+                activePath.style.strokeDashoffset = String(routeLength * (1 - currentProgress));
                 milestoneProgress = points.map(point => {
                     let lower = 0;
                     let upper = routeLength;
@@ -610,67 +1168,93 @@ const journeyYears = Number.isFinite(firstCareerYear)
                 });
             }
             positionTimeAxis();
+            renderScrubberNodes();
 
             if (avatar) avatar.style.offsetPath = `path('${pathD}')`;
             cards.forEach(card => {
-                const point = points[parseInt(card.getAttribute('data-index'))];
+                const point = points[parseInt(card.getAttribute('data-index') || '0', 10)];
                 if (!point) return;
                 card.style.left = `${point.x}px`;
                 card.style.top = `${point.y}px`;
                 card.style.opacity = '1';
             });
             positionMilestoneCards();
+            syncCameraToProgress(currentProgress);
         }
 
-        // Auto-play Step-and-Hold Logic
+        // Auto-play Step-and-Hold Logic with Arc-Length Proportional Speed
         let viewMode = 'timeline';
         let journeyInitialized = false;
         let activeIndex = 0;
         let playbackState = 'stopped';
         let animationFrame = null;
-        let holdTimeout = null;
-        let holdStartedAt = 0;
+        let holdRaf = null;
+        let holdTotalDuration = 0;
         let holdRemaining = 0;
+        let holdPausedByHover = false;
         let destinationIndex = null;
         let currentProgress = 0;
 
-        applyCareerLayout(window.innerWidth, 600);
+        const WALK_SPEED_PX_PER_SEC = 235;
+        const INITIAL_HOLD_DURATION = prefersReducedMotion ? 0 : 1800;
+        const HOLD_DURATION = prefersReducedMotion ? 9999999 : 3600;
+
+        applyCareerLayout(journeyViewport?.clientWidth || window.innerWidth, journeyViewport?.clientHeight || 640);
 
         const totalNodes = points.length;
 
-        const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const MOVE_DURATION = prefersReducedMotion ? 0 : 3500;
-        const HOLD_DURATION = prefersReducedMotion ? 9999999 : 5000;
-
-        if (prefersReducedMotion) {
-            const style = document.createElement('style');
-            style.innerHTML = `
-                .stage-expanded-content { opacity: 1 !important; }
-                .stage-details { height: auto !important; background-color: rgba(15, 23, 42, 0.95) !important; }
-            `;
-            document.head.appendChild(style);
-        }
-
         function updateMilestoneStates() {
+            const isCurrentlyHolding = playbackState === 'holding';
             cards.forEach(card => {
-                const idx = parseInt(card.getAttribute('data-index'));
+                const idx = parseInt(card.getAttribute('data-index') || '0', 10);
                 const pointIndex = points.findIndex(p => p.origIndex === idx);
+                const holdFill = card.querySelector('.stage-hold-fill');
 
                 if (pointIndex < activeIndex) {
                     card.setAttribute('data-state', 'completed');
+                    card.setAttribute('data-holding', 'false');
                     card.removeAttribute('aria-current');
                     card.setAttribute('aria-pressed', 'false');
                 } else if (pointIndex === activeIndex) {
                     card.setAttribute('data-state', 'active');
+                    card.setAttribute('data-holding', isCurrentlyHolding && activeIndex < totalNodes - 1 ? 'true' : 'false');
                     card.setAttribute('aria-current', 'step');
                     card.setAttribute('aria-pressed', 'true');
                 } else {
                     card.setAttribute('data-state', 'upcoming');
+                    card.setAttribute('data-holding', 'false');
                     card.removeAttribute('aria-current');
                     card.setAttribute('aria-pressed', 'false');
                 }
+
+                if (holdFill && card.getAttribute('data-holding') !== 'true') {
+                    holdFill.style.transform = 'scaleX(0)';
+                }
             });
-            positionMilestoneCards();
+
+            // Update scrubber pitstop markers
+            const scrubberBtns = scrubberNodes ? scrubberNodes.querySelectorAll('.scrubber-node') : [];
+            scrubberBtns.forEach(nodeBtn => {
+                const idx = parseInt(nodeBtn.dataset.index || '0', 10);
+                const dot = nodeBtn.querySelector('.scrubber-dot');
+                if (!dot) return;
+                if (idx === activeIndex) {
+                    dot.className = 'scrubber-dot w-3 h-3 rounded-full bg-cyan-400 border-2 border-slate-950 transition-transform duration-150 scale-110';
+                } else if (idx < activeIndex) {
+                    dot.className = 'scrubber-dot w-2.5 h-2.5 rounded-full bg-brand-500 border-2 border-slate-950 transition-transform duration-150 group-hover:scale-125';
+                } else {
+                    dot.className = 'scrubber-dot w-2.5 h-2.5 rounded-full bg-slate-500 border-2 border-slate-950 transition-transform duration-150 group-hover:scale-125';
+                }
+            });
+
+            const currentEvent = data[activeIndex];
+            if (stopCounter) stopCounter.textContent = `Pitstop ${activeIndex + 1} / ${totalNodes}`;
+            if (activeSummary && currentEvent) {
+                activeSummary.textContent = `${currentEvent.typeLabel} · ${currentEvent.title}`;
+            }
+
+            updateCollectedSkillsTray(activeIndex);
+            requestAnimationFrame(() => positionMilestoneCards());
         }
 
         function setPlaybackState(nextState) {
@@ -678,83 +1262,143 @@ const journeyYears = Number.isFinite(firstCareerYear)
             updatePlayBtnUI();
         }
 
-        function initializeJourney() {
-            clearTimeout(holdTimeout);
-            cancelAnimationFrame(animationFrame);
-            if (avatar) avatar.classList.remove('is-moving');
-            holdRemaining = 0;
-            destinationIndex = null;
-            activeIndex = 0;
-            currentProgress = 0;
-            journeyInitialized = true;
-            setPlaybackState('stopped');
-            updateMilestoneStates();
-            if (avatar) avatar.style.offsetDistance = '0%';
-            const progressBar = document.getElementById('journey-progress-bar');
-            if (progressBar) progressBar.style.width = '0%';
+        function stopHoldLoop() {
+            if (holdRaf !== null) {
+                cancelAnimationFrame(holdRaf);
+                holdRaf = null;
+            }
         }
 
-        function beginMilestoneHold() {
-            holdRemaining = holdRemaining || HOLD_DURATION;
-            holdStartedAt = performance.now();
+        function initializeJourney() {
+            stopHoldLoop();
+            cancelAnimationFrame(animationFrame);
+            clearTrail();
+            if (avatar) {
+                avatar.classList.remove('is-moving', 'facing-left');
+            }
+            holdRemaining = 0;
+            holdTotalDuration = 0;
+            destinationIndex = null;
+            activeIndex = 0;
+            currentProgress = milestoneProgress[0] ?? 0;
+            journeyInitialized = true;
+            lastRenderedSkillsKey = '';
+            setPlaybackState('stopped');
+            updateMilestoneStates();
+            if (avatar) avatar.style.offsetDistance = `${currentProgress * 100}%`;
+            if (activePath) activePath.style.strokeDashoffset = `${routeLength * (1 - currentProgress)}`;
+            const progressBar = document.getElementById('journey-progress-bar');
+            if (progressBar) progressBar.style.width = `${currentProgress * 100}%`;
+            syncCameraToProgress(currentProgress);
+        }
+
+        function beginMilestoneHold(customDuration) {
+            stopHoldLoop();
+            const baseDuration = customDuration ?? HOLD_DURATION;
+            holdTotalDuration = baseDuration;
+            holdRemaining = holdRemaining > 0 ? holdRemaining : baseDuration;
             setPlaybackState('holding');
-            holdTimeout = setTimeout(() => {
-                holdRemaining = 0;
-                setPlaybackState('playing');
-                animateToNode(activeIndex + 1);
-            }, holdRemaining);
+            updateMilestoneStates();
+
+            let lastTick = performance.now();
+            function tickHold(now) {
+                if (playbackState !== 'holding') return;
+                const dt = now - lastTick;
+                lastTick = now;
+
+                if (!holdPausedByHover) {
+                    holdRemaining = Math.max(0, holdRemaining - dt);
+                }
+                const elapsedFraction = holdTotalDuration > 0
+                    ? Math.min(1, Math.max(0, 1 - holdRemaining / holdTotalDuration))
+                    : 1;
+                const activeCard = cards[activeIndex];
+                const holdFill = activeCard ? activeCard.querySelector('.stage-hold-fill') : null;
+                if (holdFill) {
+                    holdFill.style.transform = `scaleX(${elapsedFraction})`;
+                }
+
+                if (holdRemaining <= 0) {
+                    holdRemaining = 0;
+                    holdTotalDuration = 0;
+                    if (activeIndex < totalNodes - 1) {
+                        setPlaybackState('playing');
+                        updateMilestoneStates();
+                        animateToNode(activeIndex + 1);
+                    } else {
+                        setPlaybackState('completed');
+                        updateMilestoneStates();
+                    }
+                    return;
+                }
+                holdRaf = requestAnimationFrame(tickHold);
+            }
+            holdRaf = requestAnimationFrame(tickHold);
         }
 
         function animateToNode(targetIndex) {
-            const startProgress = currentProgress;
-            const targetProgress = milestoneProgress[targetIndex] ?? 0;
-            const startTime = performance.now();
+            stopHoldLoop();
+            cancelAnimationFrame(animationFrame);
 
-            if(avatar) avatar.classList.add('is-moving');
+            const clampedIndex = Math.max(0, Math.min(totalNodes - 1, targetIndex));
+            const startProgress = currentProgress;
+            const targetProgress = milestoneProgress[clampedIndex] ?? 0;
+            const arcDistance = Math.abs(targetProgress - startProgress) * (routeLength || 600);
+            const moveDuration = prefersReducedMotion
+                ? 0
+                : Math.max(950, Math.min(3400, (arcDistance / WALK_SPEED_PX_PER_SEC) * 1000));
+            const startTime = performance.now();
+            const isBackward = targetProgress < startProgress - 0.001;
+
+            lastTrailArcLen = startProgress * routeLength;
+
+            if (avatar) {
+                avatar.classList.add('is-moving');
+                if (isBackward) avatar.classList.add('facing-left');
+                else avatar.classList.remove('facing-left');
+            }
 
             function step(currentTime) {
                 const elapsed = currentTime - startTime;
-                let t = MOVE_DURATION === 0 ? 1 : elapsed / MOVE_DURATION;
+                let t = moveDuration === 0 ? 1 : elapsed / moveDuration;
                 if (t > 1) t = 1;
 
-                const easeInOut = t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t;
-                currentProgress = startProgress + (targetProgress - startProgress) * easeInOut;
+                // Smooth cubic ease-in-out for gentle departure and stop settling
+                const easeCubic = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+                currentProgress = startProgress + (targetProgress - startProgress) * easeCubic;
 
-                if(avatar) avatar.style.offsetDistance = `${currentProgress * 100}%`;
-                if(activePath) activePath.style.strokeDashoffset = `${routeLength * (1 - currentProgress)}`;
+                if (avatar) avatar.style.offsetDistance = `${currentProgress * 100}%`;
+                if (activePath) activePath.style.strokeDashoffset = `${routeLength * (1 - currentProgress)}`;
+
+                const currentArcLen = currentProgress * routeLength;
+                if (Math.abs(currentArcLen - lastTrailArcLen) >= TRAIL_STEP_SPACING_PX) {
+                    lastTrailArcLen = currentArcLen;
+                    spawnTrailStep(currentArcLen);
+                }
 
                 const progressBar = document.getElementById('journey-progress-bar');
-                if(progressBar) progressBar.style.width = `${currentProgress * 100}%`;
+                if (progressBar) progressBar.style.width = `${currentProgress * 100}%`;
 
-                if (world) {
-                    const routePoint = activePath?.getPointAtLength(currentProgress * routeLength);
-                    const cx = routePoint ? routePoint.x : 0;
-                    const viewportWidth = window.innerWidth;
-                    const halfScreen = viewportWidth / 2;
-                    const maxCameraScroll = Math.max(0, worldWidth - viewportWidth);
-                    let cameraX = 0;
-                    if (cx > halfScreen && cx < (worldWidth - halfScreen)) {
-                        cameraX = cx - halfScreen;
-                    } else if (cx >= (worldWidth - halfScreen)) {
-                        cameraX = maxCameraScroll;
-                    }
-                    world.style.transform = `translateX(-${cameraX}px)`;
-                }
+                syncCameraToProgress(currentProgress);
 
                 if (t < 1) {
                     animationFrame = requestAnimationFrame(step);
                 } else {
-                    activeIndex = targetIndex;
-                    if(avatar) avatar.classList.remove('is-moving');
-                    updateMilestoneStates();
-
+                    activeIndex = clampedIndex;
+                    if (avatar) {
+                        avatar.classList.remove('is-moving', 'facing-left');
+                    }
                     destinationIndex = null;
+
                     if (playbackState === 'playing' || playbackState === 'traveling') {
                         if (activeIndex < totalNodes - 1) {
                             beginMilestoneHold();
                         } else {
                             setPlaybackState('completed');
+                            updateMilestoneStates();
                         }
+                    } else {
+                        updateMilestoneStates();
                     }
                 }
             }
@@ -763,25 +1407,45 @@ const journeyYears = Number.isFinite(firstCareerYear)
 
         window.journeyController = {
             play: () => {
-                if (!journeyInitialized || playbackState === 'playing' || playbackState === 'holding' || playbackState === 'traveling' || playbackState === 'completed' || activeIndex >= totalNodes - 1) {
-                    if (playbackState === 'paused-hold') {
-                        beginMilestoneHold();
-                    } else if (playbackState === 'paused-travel') {
-                        setPlaybackState('playing');
-                        animateToNode(destinationIndex ?? activeIndex + 1);
+                if (!journeyInitialized) return;
+                if (playbackState === 'completed' || (activeIndex >= totalNodes - 1 && totalNodes > 1)) {
+                    initializeJourney();
+                    if (totalNodes > 1) {
+                        beginMilestoneHold(INITIAL_HOLD_DURATION);
+                    } else {
+                        setPlaybackState('completed');
+                        updateMilestoneStates();
                     }
                     return;
                 }
-                setPlaybackState('playing');
-                animateToNode(destinationIndex ?? activeIndex + 1);
+                if (playbackState === 'playing' || playbackState === 'holding' || playbackState === 'traveling') {
+                    return;
+                }
+                if (playbackState === 'paused-hold') {
+                    beginMilestoneHold();
+                    return;
+                }
+                if (playbackState === 'paused-travel') {
+                    setPlaybackState('playing');
+                    animateToNode(destinationIndex ?? activeIndex + 1);
+                    return;
+                }
+                if (playbackState === 'stopped') {
+                    if (totalNodes > 1) {
+                        beginMilestoneHold(INITIAL_HOLD_DURATION);
+                    } else {
+                        setPlaybackState('completed');
+                        updateMilestoneStates();
+                    }
+                }
             },
             pause: () => {
                 if (playbackState === 'holding') {
-                    holdRemaining = Math.max(0, holdRemaining - (performance.now() - holdStartedAt));
-                    clearTimeout(holdTimeout);
+                    stopHoldLoop();
                     setPlaybackState('paused-hold');
+                    updateMilestoneStates();
                 } else if (playbackState === 'playing' || playbackState === 'traveling') {
-                    clearTimeout(holdTimeout);
+                    stopHoldLoop();
                     cancelAnimationFrame(animationFrame);
                     if (avatar) avatar.classList.remove('is-moving');
                     setPlaybackState('paused-travel');
@@ -789,16 +1453,21 @@ const journeyYears = Number.isFinite(firstCareerYear)
             },
             goTo: (index) => {
                 if (index < 0 || index >= totalNodes) return;
-                clearTimeout(holdTimeout);
+                stopHoldLoop();
                 cancelAnimationFrame(animationFrame);
                 holdRemaining = 0;
+                holdTotalDuration = 0;
                 destinationIndex = index;
                 setPlaybackState('traveling');
+                updateMilestoneStates();
                 animateToNode(index);
             },
             togglePlay: () => {
-                if (playbackState === 'playing' || playbackState === 'holding' || playbackState === 'traveling') window.journeyController.pause();
-                else window.journeyController.play();
+                if (playbackState === 'playing' || playbackState === 'holding' || playbackState === 'traveling') {
+                    window.journeyController.pause();
+                } else {
+                    window.journeyController.play();
+                }
             },
             next: () => {
                 window.journeyController.goTo(activeIndex + 1);
@@ -828,15 +1497,15 @@ const journeyYears = Number.isFinite(firstCareerYear)
                     playButton?.removeAttribute('disabled');
                     playButton?.setAttribute('aria-label', 'Resume Journey');
                 } else if (playbackState === 'completed') {
-                    btnText.textContent = "Journey Complete";
-                    btnIcon.className = "ph-fill ph-check-circle";
-                    playButton?.setAttribute('disabled', 'true');
-                    playButton?.setAttribute('aria-label', 'Journey Complete');
+                    btnText.textContent = "Replay Journey";
+                    btnIcon.className = "ph-bold ph-arrow-counter-clockwise";
+                    playButton?.removeAttribute('disabled');
+                    playButton?.setAttribute('aria-label', 'Replay Journey');
                 } else {
-                    btnText.textContent = "Pause Journey";
+                    btnText.textContent = "Start Journey";
                     btnIcon.className = "ph-fill ph-play";
                     playButton?.removeAttribute('disabled');
-                    playButton?.setAttribute('aria-label', 'Pause Journey');
+                    playButton?.setAttribute('aria-label', 'Start Journey');
                 }
             }
         }
@@ -851,16 +1520,38 @@ const journeyYears = Number.isFinite(firstCareerYear)
         const nextBtn = document.getElementById('journey-next-btn');
         if (nextBtn) nextBtn.addEventListener('click', () => window.journeyController.next());
 
-        // Attach click listeners to cards
+        // Attach click and hover listeners to pitstop cards
         cards.forEach(card => {
+            const idx = parseInt(card.getAttribute('data-index') || '0', 10);
             card.addEventListener('click', () => {
-                const idx = parseInt(card.getAttribute('data-index'));
                 const pointIndex = points.findIndex(p => p.origIndex === idx);
                 if (pointIndex !== -1 && pointIndex !== activeIndex) {
                     window.journeyController.goTo(pointIndex);
                 }
             });
+            card.addEventListener('mouseenter', () => {
+                if (idx === activeIndex) holdPausedByHover = true;
+            });
+            card.addEventListener('mouseleave', () => {
+                holdPausedByHover = false;
+            });
         });
+
+        // Keyboard navigation inside Interactive Career Journey
+        if (container) {
+            container.addEventListener('keydown', (e) => {
+                if (e.key === 'ArrowRight') {
+                    e.preventDefault();
+                    window.journeyController.next();
+                } else if (e.key === 'ArrowLeft') {
+                    e.preventDefault();
+                    window.journeyController.prev();
+                } else if (e.key === ' ') {
+                    e.preventDefault();
+                    window.journeyController.togglePlay();
+                }
+            });
+        }
 
         // Scrubber click interaction
         const scrubberBg = document.getElementById('journey-scrubber-bg');
@@ -884,13 +1575,12 @@ const journeyYears = Number.isFinite(firstCareerYear)
         }
 
         const resizeObserver = new ResizeObserver(entries => {
-            const viewport = entries[0]?.contentRect;
-            if (!viewport) return;
-            applyCareerLayout(viewport.width, viewport.height);
+            const rect = entries[0]?.contentRect;
+            if (!rect || rect.width <= 0) return;
+            applyCareerLayout(rect.width, rect.height);
             if (avatar) avatar.style.offsetDistance = `${currentProgress * 100}%`;
             updateMilestoneStates();
         });
-        const journeyViewport = document.getElementById('journey-viewport');
         if (journeyViewport) resizeObserver.observe(journeyViewport);
 
         // View Timeline toggle
@@ -901,30 +1591,35 @@ const journeyYears = Number.isFinite(firstCareerYear)
         if (toggleBtn && desktopView && mobileView) {
             toggleBtn.addEventListener('click', () => {
                 if (viewMode === 'interactive') {
-                    // Switch to Timeline
                     viewMode = 'timeline';
                     desktopView.classList.add('hidden');
                     mobileView.classList.remove('hidden');
-                    toggleBtn.innerHTML = '<i class="ph-fill ph-play-circle text-lg"></i> View Interactive Journey';
-                    toggleBtn.className = "px-5 py-2.5 bg-gradient-to-r from-brand-500 to-cyan-500 text-white rounded-xl text-sm font-bold hover:shadow-lg hover:shadow-brand-500/30 transition-all hover:-translate-y-0.5 flex items-center gap-2";
+                    toggleBtn.setAttribute('aria-expanded', 'false');
+                    toggleBtn.innerHTML = '<i class="ph-fill ph-play-circle text-lg" aria-hidden="true"></i><span>View Interactive Journey</span>';
+                    toggleBtn.className = "min-h-[42px] px-5 py-2.5 bg-gradient-to-r from-brand-500 to-cyan-500 text-white rounded-xl text-sm font-bold hover:shadow-lg hover:shadow-brand-500/30 transition-all hover:-translate-y-0.5 flex items-center gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950";
                     window.journeyController.pause();
                 } else {
-                    // Switch to Interactive Journey
                     viewMode = 'interactive';
                     desktopView.classList.remove('hidden');
                     mobileView.classList.add('hidden');
-                    toggleBtn.innerHTML = '<i class="ph-bold ph-list-dashes text-lg"></i> View Timeline';
-                    toggleBtn.className = "px-5 py-2.5 bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-xl text-sm font-bold hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors flex items-center gap-2";
+                    toggleBtn.setAttribute('aria-expanded', 'true');
+                    toggleBtn.innerHTML = '<i class="ph-bold ph-list-dashes text-lg" aria-hidden="true"></i><span>View Timeline</span>';
+                    toggleBtn.className = "min-h-[42px] px-5 py-2.5 bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-xl text-sm font-bold hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950";
 
-                    initializeJourney();
-                    if (playbackState !== 'completed') window.journeyController.play();
+                    requestAnimationFrame(() => {
+                        applyCareerLayout(
+                            journeyViewport?.clientWidth || window.innerWidth,
+                            journeyViewport?.clientHeight || 640
+                        );
+                        initializeJourney();
+                        window.journeyController.play();
+                    });
                 }
             });
         }
 
         // IntersectionObserver to pause auto-play when off-screen
-        const section = document.getElementById('desktop-journey-container');
-        if (section) {
+        if (container) {
             const observer = new IntersectionObserver((entries) => {
                 entries.forEach(entry => {
                     if (!entry.isIntersecting && (playbackState === 'playing' || playbackState === 'holding' || playbackState === 'traveling')) {
@@ -932,8 +1627,7 @@ const journeyYears = Number.isFinite(firstCareerYear)
                     }
                 });
             }, { threshold: 0.1 });
-            observer.observe(section);
+            observer.observe(container);
         }
-
     });
 </script>

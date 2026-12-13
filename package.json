@@ -3,19 +3,19 @@
   "type": "module",
   "version": "0.0.1",
   "scripts": {
-    "dev": "astro dev",
-    "start": "astro dev",
+    "dev": "astro dev --host 0.0.0.0 --port 3000",
+    "start": "HOST=0.0.0.0 PORT=3000 node ./dist/server/entry.mjs",
     "build": "astro check && astro build",
-    "preview": "npm run build && wrangler pages dev ./dist",
+    "lint": "astro check",
+    "preview": "HOST=0.0.0.0 PORT=3000 node ./dist/server/entry.mjs",
     "astro": "astro"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.3",
-    "@astrojs/cloudflare": "^12.6.13",
+    "@astrojs/node": "^9.5.5",
     "@astrojs/tailwind": "^6.0.2",
     "astro": "^5.0.0",
     "tailwindcss": "^3.4.19",
-    "typescript": "^5.5.4",
-    "wrangler": "^3.114.17"
+    "typescript": "^5.5.4"
   }
 }
