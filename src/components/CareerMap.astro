@@ -6,11 +6,38 @@ interface Experience {
     highlights: string[];
 }
 
+interface CareerEvent {
+    type: 'Job Start' | 'Major Achievement';
+    period: string;
+    title: string;
+    supportingInfo: string;
+}
+
 interface Props {
     experience: Experience[];
 }
 
 const { experience } = Astro.props;
+const journeyEvents: CareerEvent[] = experience.flatMap(job => [
+    {
+        type: 'Job Start',
+        period: job.period,
+        title: job.role,
+        supportingInfo: job.company
+    },
+    ...job.highlights.map(highlight => ({
+        type: 'Major Achievement' as const,
+        period: job.period,
+        title: 'Major achievement',
+        supportingInfo: highlight
+    }))
+]);
+const careerYears = experience.flatMap(job => job.period.match(/\d{4}/g)?.map(Number) ?? []);
+const firstCareerYear = Math.min(...careerYears);
+const lastCareerYear = Math.max(...careerYears);
+const journeyYears = Number.isFinite(firstCareerYear)
+    ? Array.from({ length: lastCareerYear - firstCareerYear + 1 }, (_, index) => firstCareerYear + index)
+    : [];
 ---
 
 <section id="page-experience" class="w-full my-12 relative page">
@@ -27,7 +54,7 @@ const { experience } = Astro.props;
     </div>
 
     <!-- Default View: Vertical Timeline -->
-    <div id="mobile-timeline-wrapper" class="block space-y-8 border-l-2 border-slate-200 dark:border-slate-800 ml-3 pl-8">
+    <div id="mobile-timeline-wrapper" class="block space-y-8 border-l-2 border-slate-200 dark:border-slate-800 ml-3 pl-8 max-w-full overflow-hidden" aria-label="Career timeline">
         {experience.map((job, index) => (
             <div class="relative">
                 <div class={`absolute w-4 h-4 rounded-full ${index === 0 ? 'bg-brand-500' : 'bg-slate-300 dark:bg-slate-700'} -left-[41px] top-1.5 border-4 border-slate-50 dark:border-slate-950`}></div>
@@ -50,7 +77,7 @@ const { experience } = Astro.props;
     </div>
 
     <!-- Interactive Career Journey (Hidden by default) -->
-    <div class="hidden relative w-full h-[600px] bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 shadow-2xl" id="desktop-journey-container">
+    <div class="hidden relative w-full bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 shadow-2xl" id="desktop-journey-container">
 
         <!-- Controls HUD -->
         <div class="absolute top-0 left-0 right-0 p-6 flex justify-between items-center z-20 bg-gradient-to-b from-slate-950 via-slate-950/80 to-transparent">
@@ -81,11 +108,21 @@ const { experience } = Astro.props;
             <!-- Moving World Track Layer -->
             <div id="journey-world" class="absolute top-0 left-0 h-full w-[2800px] transition-transform duration-700 ease-in-out will-change-transform">
 
+                <div id="journey-time-axis" class="journey-time-layer absolute left-0 bottom-[4.5rem] h-12 pointer-events-none" aria-label="Career years">
+                    <div class="journey-time-axis-line"></div>
+                    {journeyYears.map(year => (
+                        <div class="journey-time-marker" data-year={year}>
+                            <span>{year}</span>
+                            <i></i>
+                        </div>
+                    ))}
+                </div>
+
                 <!-- Quiet architectural depth behind the route. -->
-                <svg id="journey-environment" width="2800" height="600" viewBox="0 0 2800 600" class="absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true"></svg>
+                <svg id="journey-environment" width="2800" height="600" viewBox="0 0 2800 600" class="journey-road-layer absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true"></svg>
 
                 <!-- SVG Pathway Line -->
-                <svg id="journey-svg-canvas" width="2800" height="600" viewBox="0 0 2800 600" class="absolute inset-0 w-full h-full pointer-events-none">
+                <svg id="journey-svg-canvas" width="2800" height="600" viewBox="0 0 2800 600" class="journey-road-layer absolute inset-0 w-full h-full pointer-events-none">
                     <defs>
                         <linearGradient id="route-body-grad" x1="0%" y1="0%" x2="100%" y2="100%">
                             <stop offset="0%" stop-color="#164e63" />
@@ -113,9 +150,9 @@ const { experience } = Astro.props;
                 </svg>
 
                 <!-- Container for Milestone Cards -->
-                <div id="journey-milestones-container" class="absolute inset-0 w-full h-full pointer-events-none">
-                    {experience.map((job, index) => (
-                        <div class="absolute stage-card pointer-events-auto opacity-0 transition-all duration-500" data-index={index} data-state="upcoming" data-placement="above" tabindex="0" role="button" aria-label={`View ${job.role} at ${job.company}`}>
+                <div id="journey-milestones-container" class="journey-events-layer absolute inset-0 w-full h-full pointer-events-none">
+                    {journeyEvents.map((event, index) => (
+                        <button type="button" class="absolute stage-card pointer-events-auto opacity-0 transition-all duration-500" data-index={index} data-state="upcoming" data-placement="above" aria-label={`View ${event.type}: ${event.title}`}>
                             <div class="w-14 h-14 rounded-2xl bg-slate-900 border-2 border-slate-700 text-slate-500 flex items-center justify-center text-2xl shadow-xl cursor-pointer transition-all duration-500 stage-icon relative z-10" data-index={index}>
                                 <i class="ph-fill ph-buildings stage-icon-inner"></i>
                                 <div class="absolute -bottom-2 -right-2 w-6 h-6 bg-emerald-500 rounded-full border-2 border-slate-900 flex items-center justify-center text-white opacity-0 transition-opacity duration-300 stage-checkmark">
@@ -123,24 +160,18 @@ const { experience } = Astro.props;
                                 </div>
                             </div>
                             <span class="stage-connector" aria-hidden="true"></span>
-                            <div class="bg-slate-900/60 border border-slate-700/50 rounded-lg p-5 text-center w-[min(18rem,calc(100vw-3rem))] shadow-[0_8px_32px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-all duration-500 stage-details cursor-pointer overflow-hidden h-[90px] relative before:absolute before:inset-0 before:bg-gradient-to-b before:from-white/5 before:to-transparent before:pointer-events-none">
-                                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 stage-period">{job.period}</span>
-                                <h4 class="text-lg font-extrabold text-slate-200 stage-role leading-tight mt-2">{job.role}</h4>
-                                <p class="text-xs font-semibold text-slate-400 stage-company mt-1">{job.company}</p>
-                                <div class="mt-4 text-left opacity-0 transition-opacity duration-500 stage-expanded-content">
-                                    <ul class="list-disc pl-4 space-y-1.5 text-slate-300 text-xs leading-relaxed">
-                                        {job.highlights.map(highlight => (
-                                            <li>{highlight}</li>
-                                        ))}
-                                    </ul>
-                                </div>
+                            <div class="bg-slate-900/60 border border-slate-700/50 rounded-lg p-3.5 text-center w-[min(16.5rem,calc(100vw-3rem))] shadow-[0_8px_32px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-all duration-500 stage-details cursor-pointer overflow-hidden min-h-[76px] h-auto relative before:absolute before:inset-0 before:bg-gradient-to-b before:from-white/5 before:to-transparent before:pointer-events-none">
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 stage-period">{event.period}</span>
+                                <span class="block text-[10px] font-semibold uppercase tracking-wide text-cyan-400/80 stage-event-type">{event.type}</span>
+                                <h4 class="text-base font-extrabold text-slate-200 stage-role leading-tight mt-1">{event.title}</h4>
+                                <p class="text-xs font-semibold text-slate-400 stage-company mt-1">{event.supportingInfo}</p>
                             </div>
-                        </div>
+                        </button>
                     ))}
                 </div>
 
                 <!-- Dynamic Character Sprite -->
-                <div id="journey-avatar" class="absolute top-0 left-0 w-16 h-20 transition-all duration-75 z-30 flex items-center justify-center pointer-events-none" style="offset-path: path('M0,0'); offset-distance: 0%; offset-rotate: auto 0deg; margin-top: -30px; margin-left: -10px;">
+                <div id="journey-avatar" class="absolute top-0 left-0 w-16 h-20 transition-all duration-75 z-30 flex items-center justify-center pointer-events-none" style="offset-path: path('M0,0'); offset-distance: 0%; offset-rotate: auto; margin-top: -30px; margin-left: -10px;">
                     <div class="journey-avatar-animation w-full h-full flex items-center justify-center">
                         <img src="/resource/mini-character.png" alt="Career journey character" class="w-full h-full object-contain drop-shadow-[0_10px_10px_rgba(0,0,0,0.5)]" />
                     </div>
@@ -161,11 +192,43 @@ const { experience } = Astro.props;
 
 <!-- Pass experience data to client-side script -->
 <style>
+    #desktop-journey-container {
+        height: clamp(600px, 72vh, 760px);
+    }
+    #journey-viewport {
+        height: 100%;
+    }
+    @media (min-width: 1536px) {
+        #page-experience {
+            width: calc(100vw - 3rem);
+            margin-left: calc((1536px - 100vw) / 2 + 1.5rem);
+            margin-right: 0;
+        }
+    }
+    @media (max-width: 767px) {
+        #mobile-timeline-wrapper {
+            margin-left: 0.75rem;
+            padding-left: 1.5rem;
+        }
+        #desktop-journey-container {
+            display: none !important;
+        }
+        #toggle-timeline-btn {
+            display: none;
+        }
+    }
     .stage-card {
         width: 0;
         height: 0;
         transform: none;
         z-index: 10;
+        appearance: none;
+        padding: 0;
+        border: 0;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        text-align: inherit;
     }
     .stage-card:focus-visible .stage-icon,
     .stage-card:focus-visible .stage-details {
@@ -233,7 +296,7 @@ const { experience } = Astro.props;
         background-color: rgba(15, 23, 42, 0.92);
         border-color: rgba(56, 189, 248, 0.55);
         box-shadow: 0 12px 40px rgba(0,0,0,0.6), 0 0 20px rgba(56, 189, 248, 0.18);
-        height: 220px;
+        max-height: 160px;
         overflow-y: auto;
     }
     .stage-card[data-state="active"] .stage-period { color: #38bdf8; }
@@ -278,6 +341,13 @@ const { experience } = Astro.props;
         50% { opacity: 0; transform: scale(1.15); }
     }
     @media (prefers-reduced-motion: reduce) {
+        #desktop-journey-container,
+        #journey-world,
+        .stage-card,
+        .stage-details,
+        #journey-progress-bar {
+            transition: none !important;
+        }
         .stage-card[data-state="active"] .stage-icon::before {
             animation: none;
             opacity: 0.45;
@@ -295,6 +365,47 @@ const { experience } = Astro.props;
     .journey-avatar-animation {
         animation: avatar-idle 2.8s ease-in-out infinite;
     }
+    #journey-time-axis {
+        width: 100%;
+        color: rgba(186, 230, 253, 0.68);
+        font-size: 0.7rem;
+        letter-spacing: 0.04em;
+        z-index: 4;
+    }
+    .journey-road-layer {
+        z-index: 1;
+    }
+    .journey-events-layer {
+        z-index: 5;
+    }
+    .journey-time-axis-line {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 2rem;
+        height: 1px;
+        background: linear-gradient(to right, transparent, rgba(103, 232, 249, 0.42) 8%, rgba(103, 232, 249, 0.42) 92%, transparent);
+    }
+    .journey-time-marker {
+        position: absolute;
+        top: 0;
+        width: 3.5rem;
+        transform: translateX(-50%);
+        text-align: center;
+        white-space: nowrap;
+    }
+    .journey-time-marker i {
+        display: block;
+        width: 1px;
+        height: 0.65rem;
+        margin: 0.35rem auto 0;
+        background: rgba(103, 232, 249, 0.7);
+    }
+    @media (max-width: 767px) {
+        #journey-time-axis {
+            display: none;
+        }
+    }
     .is-moving .journey-avatar-animation {
         animation: avatar-travel 0.55s ease-in-out infinite;
     }
@@ -306,14 +417,16 @@ const { experience } = Astro.props;
     }
 </style>
 
-<script is:inline define:vars={{ experienceData: experience }}>
+<script is:inline define:vars={{ experienceData: journeyEvents, yearData: journeyYears }}>
     window.careerExperienceData = experienceData;
+    window.careerJourneyYears = yearData;
 </script>
 
 <script is:inline>
     document.addEventListener("DOMContentLoaded", () => {
         const data = window.careerExperienceData || [];
         const count = data.length;
+        const journeyYears = window.careerJourneyYears || [];
 
         const world = document.getElementById('journey-world');
         const svgCanvas = document.getElementById('journey-svg-canvas');
@@ -325,11 +438,14 @@ const { experience } = Astro.props;
         const innerPath = document.getElementById('journey-inner-path');
         const activePath = document.getElementById('journey-active-path');
         const avatar = document.getElementById('journey-avatar');
+        const timeAxis = document.getElementById('journey-time-axis');
+        const timeMarkers = document.querySelectorAll('.journey-time-marker');
         const cards = document.querySelectorAll('.stage-card');
 
         let points = [];
         let pathD = '';
         let worldWidth = 0;
+        let routeHeight = 600;
         let routeLength = 0;
         let milestoneProgress = [];
 
@@ -341,7 +457,7 @@ const { experience } = Astro.props;
             for (let x = structureSpacing / 2; x < layoutWidth; x += structureSpacing) {
                 const width = 34 + (structureIndex % 3) * 14;
                 const height = 58 + (structureIndex % 4) * 22;
-                const baseY = 560;
+                const baseY = routeHeight - 40;
                 const topY = baseY - height;
                 scenery += `<g opacity="${0.28 + (structureIndex % 3) * 0.08}"><rect x="${x}" y="${topY}" width="${width}" height="${height}" rx="4" fill="rgba(15, 118, 110, 0.18)" stroke="rgba(103, 232, 249, 0.16)"/><path d="M ${x + width / 2} ${topY - 18} L ${x + width / 2} ${topY} M ${x + width / 2 - 7} ${topY - 10} L ${x + width / 2} ${topY - 18} L ${x + width / 2 + 7} ${topY - 10}" stroke="rgba(103, 232, 249, 0.24)" fill="none"/><rect x="${x + 9}" y="${topY + 14}" width="5" height="5" fill="rgba(103, 232, 249, 0.35)"/><rect x="${x + width - 14}" y="${topY + 14}" width="5" height="5" fill="rgba(103, 232, 249, 0.35)"/><rect x="${x + 9}" y="${topY + 30}" width="5" height="5" fill="rgba(103, 232, 249, 0.35)"/></g>`;
                 structureIndex += 1;
@@ -352,13 +468,27 @@ const { experience } = Astro.props;
             environment.innerHTML = scenery;
         }
 
+        function positionTimeAxis() {
+            if (!activePath || !timeAxis || !journeyYears.length || !routeLength) return;
+            const eventYears = data.map(event => Number(event.period.match(/\d{4}/)?.[0])).filter(Number.isFinite);
+            const startYear = Math.min(...eventYears);
+            const endYear = Math.max(...eventYears);
+            const yearSpan = endYear - startYear;
+            timeMarkers.forEach(marker => {
+                const year = Number(marker.getAttribute('data-year'));
+                const progress = yearSpan === 0 ? 0 : (year - startYear) / yearSpan;
+                const point = activePath.getPointAtLength(Math.max(0, Math.min(1, progress)) * routeLength);
+                marker.style.left = `${point.x}px`;
+            });
+        }
+
         function generateCareerLayout(viewportWidth, viewportHeight) {
             const safeCount = Math.max(1, count);
             const horizontalPadding = Math.min(260, Math.max(120, viewportWidth * 0.16));
-            const segmentSpacing = Math.min(520, Math.max(300, viewportWidth * (safeCount > 6 ? 0.42 : 0.58)));
-            const routeHeight = 600;
-            const centerY = routeHeight / 2;
-            const amplitude = Math.min(125, Math.max(78, viewportHeight * 0.22));
+            const segmentSpacing = Math.min(680, Math.max(300, viewportWidth * (safeCount > 6 ? 0.42 : 0.62)));
+            const generatedHeight = Math.max(600, Math.min(760, viewportHeight || 600));
+            const centerY = generatedHeight * 0.58;
+            const amplitude = Math.min(92, Math.max(68, viewportHeight * 0.16));
             const generatedPoints = [];
 
             for (let index = 0; index < safeCount; index += 1) {
@@ -383,6 +513,7 @@ const { experience } = Astro.props;
             return {
                 points: generatedPoints,
                 pathD: generatedPath,
+                routeHeight: generatedHeight,
                 worldWidth: Math.max(viewportWidth, horizontalPadding * 2 + (safeCount - 1) * segmentSpacing + horizontalPadding)
             };
         }
@@ -390,8 +521,8 @@ const { experience } = Astro.props;
         function positionMilestoneCards() {
             const placedCards = [];
             const minX = 24;
-            const minY = 92;
-            const maxY = 600 - 86;
+            const minY = 88;
+            const maxY = Math.min(routeHeight * 0.48, routeHeight - 86);
 
             cards.forEach(card => {
                 const index = parseInt(card.getAttribute('data-index'));
@@ -400,9 +531,8 @@ const { experience } = Astro.props;
                 if (!point || !detailCard) return;
 
                 const cardWidth = detailCard.offsetWidth || 288;
-                const cardHeight = detailCard.offsetHeight || 90;
-                const preferredBelow = point.y < 300;
-                const sideOptions = preferredBelow ? ['below', 'above'] : ['above', 'below'];
+                    const cardHeight = detailCard.offsetHeight || 76;
+                const sideOptions = ['above', 'below'];
                 const candidateOffsets = [0, -cardWidth * 0.62, cardWidth * 0.62];
                 let selected = null;
 
@@ -410,7 +540,7 @@ const { experience } = Astro.props;
                     candidateOffsets.forEach(offset => {
                         if (selected) return;
                         const cardX = Math.max(minX, Math.min(worldWidth - cardWidth - minX, point.x - cardWidth / 2 + offset));
-                        const preferredY = side === 'below' ? point.y + 70 : point.y - cardHeight - 70;
+                        const preferredY = side === 'below' ? point.y + 54 : point.y - cardHeight - 54;
                         const cardY = Math.max(minY, Math.min(maxY - cardHeight, preferredY));
                         const box = { x: cardX, y: cardY, width: cardWidth, height: cardHeight };
                         const overlaps = placedCards.some(previous => (
@@ -444,16 +574,19 @@ const { experience } = Astro.props;
             const layout = generateCareerLayout(viewportWidth, viewportHeight);
             points = layout.points;
             pathD = layout.pathD;
+            routeHeight = layout.routeHeight;
             worldWidth = layout.worldWidth;
 
             if (world) world.style.width = `${worldWidth}px`;
             if (svgCanvas) {
                 svgCanvas.setAttribute('width', worldWidth);
-                svgCanvas.setAttribute('viewBox', `0 0 ${worldWidth} 600`);
+                svgCanvas.setAttribute('height', routeHeight);
+                svgCanvas.setAttribute('viewBox', `0 0 ${worldWidth} ${routeHeight}`);
             }
             if (environment) {
                 environment.setAttribute('width', worldWidth);
-                environment.setAttribute('viewBox', `0 0 ${worldWidth} 600`);
+                environment.setAttribute('height', routeHeight);
+                environment.setAttribute('viewBox', `0 0 ${worldWidth} ${routeHeight}`);
             }
             renderEnvironment(points, worldWidth);
 
@@ -476,6 +609,7 @@ const { experience } = Astro.props;
                     return routeLength ? ((lower + upper) / 2) / routeLength : 0;
                 });
             }
+            positionTimeAxis();
 
             if (avatar) avatar.style.offsetPath = `path('${pathD}')`;
             cards.forEach(card => {
@@ -509,9 +643,6 @@ const { experience } = Astro.props;
         const HOLD_DURATION = prefersReducedMotion ? 9999999 : 5000;
 
         if (prefersReducedMotion) {
-            const playBtn = document.getElementById('journey-play-btn');
-            if (playBtn) playBtn.style.display = 'none';
-
             const style = document.createElement('style');
             style.innerHTML = `
                 .stage-expanded-content { opacity: 1 !important; }
@@ -527,10 +658,16 @@ const { experience } = Astro.props;
 
                 if (pointIndex < activeIndex) {
                     card.setAttribute('data-state', 'completed');
+                    card.removeAttribute('aria-current');
+                    card.setAttribute('aria-pressed', 'false');
                 } else if (pointIndex === activeIndex) {
                     card.setAttribute('data-state', 'active');
+                    card.setAttribute('aria-current', 'step');
+                    card.setAttribute('aria-pressed', 'true');
                 } else {
                     card.setAttribute('data-state', 'upcoming');
+                    card.removeAttribute('aria-current');
+                    card.setAttribute('aria-pressed', 'false');
                 }
             });
             positionMilestoneCards();
@@ -723,12 +860,6 @@ const { experience } = Astro.props;
                     window.journeyController.goTo(pointIndex);
                 }
             });
-            card.addEventListener('keydown', event => {
-                if (event.key === 'Enter' || event.key === ' ') {
-                    event.preventDefault();
-                    card.click();
-                }
-            });
         });
 
         // Scrubber click interaction
@@ -785,7 +916,7 @@ const { experience } = Astro.props;
                     toggleBtn.innerHTML = '<i class="ph-bold ph-list-dashes text-lg"></i> View Timeline';
                     toggleBtn.className = "px-5 py-2.5 bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-xl text-sm font-bold hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors flex items-center gap-2";
 
-                    if (!journeyInitialized) initializeJourney();
+                    initializeJourney();
                     if (playbackState !== 'completed') window.journeyController.play();
                 }
             });
