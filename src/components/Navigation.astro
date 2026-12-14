@@ -45,6 +45,12 @@
             if (targetElement) {
                 targetElement.scrollIntoView({ behavior: 'smooth' });
             }
+
+            window.dispatchEvent(
+                new CustomEvent('portfolio:navigate', {
+                    detail: { targetId },
+                })
+            );
         });
     });
 

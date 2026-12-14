@@ -79,6 +79,8 @@
         "location": "Leicester, United Kingdom",
         "role": "Senior Test Analyst",
         "period": "Feb 2024 – Present",
+        "startDate": "2024-02",
+        "endDate": "present",
         "project": "Finance Transformation — Migrating finance operations from a legacy accounting platform to a modern enterprise ERP across data migration, ADF pipelines, and API integrations.",
         "highlights": [
           "Designed and developed an API test automation framework delivering ~100 automated tests for data integrations and internal workflows with schema-based contract validation.",
@@ -105,6 +107,8 @@
         "location": "Trivandrum, India",
         "role": "Lead 1 – Software Testing",
         "period": "Feb 2023 – Jan 2024",
+        "startDate": "2023-02",
+        "endDate": "2024-01",
         "project": "Finance Modernization (Client: NEXT) — Decoupling legacy C# and VB Citrix desktop finance apps via a modernized API layer.",
         "highlights": [
           "Enabled element-based Leapwork automation for Citrix-hosted desktop applications by driving Leapwork installation inside the Citrix gold build.",
@@ -130,7 +134,15 @@
         "location": "Chennai, India",
         "role": "Senior Automation Test Analyst",
         "period": "Dec 2016 – Feb 2023",
+        "startDate": "2016-12",
+        "endDate": "2023-02",
         "project": "Retirement Planning Platforms — Automation Test Engineer (Dec 2016 – Apr 2017) & Senior Automation Test Analyst (Apr 2017 – Feb 2023).",
+        "milestones": [
+          {
+            "date": "2017-04",
+            "text": "Promoted from Automation Test Engineer to Senior Automation Test Analyst"
+          }
+        ],
         "highlights": [
           "Designed and modernized web UI automation frameworks (Selenium, C#, NUnit, xUnit) using Page Object Model, Dependency Injection, and SpecFlow BDD organized into health, regression, and end-to-end suites.",
           "Built an API automation framework with Postman and Newman and modernized it to BDD with RestEase.",
@@ -155,6 +167,8 @@
         "location": "Chennai, India",
         "role": "Software Engineer",
         "period": "Dec 2013 – Dec 2016",
+        "startDate": "2013-12",
+        "endDate": "2016-12",
         "project": "Financial Services Web & Mainframe Applications.",
         "highlights": [
           "Maintained and modernized the UFT/QTP automation framework across financial services web and Mainframe applications.",

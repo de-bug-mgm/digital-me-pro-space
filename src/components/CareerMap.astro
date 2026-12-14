@@ -1,1633 +1,2198 @@
 ---
-interface Experience {
-    company: string;
-    location?: string;
-    role: string;
-    period: string;
-    project?: string;
-    highlights: string[];
-    journeyHighlights?: string[];
-    skillsLearned?: string[];
-}
+import {
+  buildCareerJourneyModel,
+  type ResumeExperienceInput,
+} from '../lib/careerTimeline';
 
 interface Education {
-    degree: string;
-    institution: string;
-    location?: string;
-    period: string;
-}
-
-interface CareerEvent {
-    kind: 'job-start' | 'achievement' | 'skill-pitstop';
-    typeLabel: 'Job Start' | 'Major Achievement' | 'Skill Pitstop';
-    period: string;
-    title: string;
-    supportingInfo: string;
-    skills: string[];
+  degree: string;
+  institution: string;
+  location?: string;
+  period: string;
 }
 
 interface Props {
-    experience: Experience[];
-    education?: Education[];
+  experience: ResumeExperienceInput[];
+  education?: Education[];
 }
 
 const { experience, education = [] } = Astro.props;
 
-// Reverse newest-first resume list into oldest-to-newest chronological order for the map
-const chronologicalExperience = [...experience].reverse();
-
-const journeyEvents: CareerEvent[] = chronologicalExperience.flatMap(job => {
-    const mapMilestones = job.journeyHighlights && job.journeyHighlights.length > 0
-        ? job.journeyHighlights
-        : job.highlights;
-
-    const events: CareerEvent[] = [
-        {
-            kind: 'job-start',
-            typeLabel: 'Job Start',
-            period: job.period,
-            title: job.role,
-            supportingInfo: job.location ? `${job.company} · ${job.location}` : job.company,
-            skills: []
-        },
-        ...mapMilestones.map(highlight => ({
-            kind: 'achievement' as const,
-            typeLabel: 'Major Achievement' as const,
-            period: job.period,
-            title: 'Major Achievement',
-            supportingInfo: highlight,
-            skills: []
-        }))
-    ];
-
-    if (job.skillsLearned && job.skillsLearned.length > 0) {
-        events.push({
-            kind: 'skill-pitstop',
-            typeLabel: 'Skill Pitstop',
-            period: job.period,
-            title: 'Skills Learned',
-            supportingInfo: job.company,
-            skills: job.skillsLearned
-        });
-    }
-
-    return events;
-});
-
-const allUniqueSkills = Array.from(
-    new Set(journeyEvents.flatMap(event => event.skills))
+const journeyModel = buildCareerJourneyModel(experience);
+const journeyYears = Array.from(
+  { length: journeyModel.lastYear - journeyModel.firstYear + 1 },
+  (_, index) => journeyModel.firstYear + index
 );
-
-const currentYear = new Date().getFullYear();
-const careerYears = chronologicalExperience.flatMap(job => {
-    const years = job.period.match(/\d{4}/g)?.map(Number) ?? [];
-    if (/present|current/i.test(job.period)) {
-        years.push(currentYear);
-    }
-    return years;
-});
-const firstCareerYear = Math.min(...careerYears);
-const lastCareerYear = Math.max(...careerYears);
-const journeyYears = Number.isFinite(firstCareerYear)
-    ? Array.from({ length: lastCareerYear - firstCareerYear + 1 }, (_, index) => firstCareerYear + index)
-    : [];
+const serializedJourneyModel = JSON.stringify(journeyModel).replace(/<\//g, '<\\/');
+const firstBeat = journeyModel.orderedBeats[0];
 ---
 
 <section id="page-experience" class="w-full my-12 relative page">
-    <div class="mb-12 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
-        <div>
-            <h2 class="text-3xl font-bold tracking-tight text-slate-900 dark:text-white mb-3 [text-wrap:balance]">Work Experience</h2>
-            <p class="text-slate-600 dark:text-slate-400">A timeline of my professional journey.</p>
-        </div>
-        <div>
-            <button
-                id="toggle-timeline-btn"
-                type="button"
-                aria-expanded="false"
-                aria-controls="desktop-journey-container"
-                class="min-h-[42px] px-5 py-2.5 bg-gradient-to-r from-brand-500 to-cyan-500 text-white rounded-xl text-sm font-bold hover:shadow-lg hover:shadow-brand-500/30 transition-all hover:-translate-y-0.5 flex items-center gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950"
+  <div class="mb-10 flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
+    <div>
+      <h2 class="text-3xl font-bold tracking-tight text-slate-900 dark:text-white mb-2.5 [text-wrap:balance]">
+        Work Experience
+      </h2>
+      <p class="text-slate-600 dark:text-slate-400">
+        A timeline of my professional journey.
+      </p>
+    </div>
+    <div>
+      <button
+        id="toggle-timeline-btn"
+        type="button"
+        aria-expanded="false"
+        aria-controls="journey-interactive-wrapper"
+        class="min-h-[42px] px-5 py-2.5 bg-gradient-to-r from-brand-500 to-cyan-500 text-white rounded-xl text-sm font-bold hover:shadow-lg hover:shadow-brand-500/30 transition-all hover:-translate-y-0.5 flex items-center gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950"
+      >
+        <i class="ph-fill ph-play-circle text-lg" aria-hidden="true"></i>
+        <span>View Interactive Journey</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Default View: Static Vertical Timeline -->
+  <div id="mobile-timeline-wrapper" class="block space-y-10" aria-label="Career timeline">
+    <div class="space-y-8 border-l-2 border-slate-200 dark:border-slate-800 ml-2 pl-6 sm:ml-3 sm:pl-8 max-w-full">
+      {experience.map((job, index) => (
+        <div class="relative">
+          <div
+            class={`absolute w-4 h-4 rounded-full ${
+              index === 0 ? 'bg-brand-500' : 'bg-slate-300 dark:bg-slate-700'
+            } -left-[33px] sm:-left-[41px] top-1.5 border-4 border-slate-50 dark:border-slate-950`}
+          ></div>
+          <div class="flex flex-col sm:flex-row sm:justify-between sm:items-baseline mb-1.5">
+            <h3 class="text-xl font-bold text-slate-900 dark:text-white">{job.role}</h3>
+            <span
+              class={`text-sm font-semibold tabular-nums ${
+                index === 0
+                  ? 'text-brand-600 dark:text-brand-400'
+                  : 'text-slate-500 dark:text-slate-400'
+              } mt-1 sm:mt-0`}
             >
-                <i class="ph-fill ph-play-circle text-lg" aria-hidden="true"></i>
-                <span>View Interactive Journey</span>
-            </button>
+              {job.period}
+            </span>
+          </div>
+          <h4 class="text-base font-medium text-slate-700 dark:text-slate-300 mb-3 flex flex-wrap items-center gap-2">
+            <i class="ph-fill ph-buildings text-slate-500 dark:text-slate-400" aria-hidden="true"></i>
+            <span>{job.company}</span>
+            {job.location && (
+              <>
+                <span aria-hidden="true" class="text-slate-400">·</span>
+                <span class="text-sm text-slate-500 dark:text-slate-400">{job.location}</span>
+              </>
+            )}
+          </h4>
+          <div class="text-slate-600 dark:text-slate-400 leading-relaxed bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
+            {job.project && (
+              <p class="text-xs font-medium text-slate-500 dark:text-slate-400 mb-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+                {job.project}
+              </p>
+            )}
+            <ul class="list-disc pl-5 space-y-1.5 text-sm">
+              {job.highlights.map((highlight) => (
+                <li>{highlight}</li>
+              ))}
+            </ul>
+            {job.skillsLearned && job.skillsLearned.length > 0 && (
+              <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                <span class="font-semibold text-slate-500 dark:text-slate-400 mr-1">
+                  Skills learned:
+                </span>
+                {job.skillsLearned.map((skill, sIdx) => (
+                  <>
+                    <span class="font-medium text-slate-700 dark:text-slate-300">{skill}</span>
+                    {sIdx < (job.skillsLearned?.length ?? 0) - 1 && (
+                      <span aria-hidden="true" class="text-slate-300 dark:text-slate-700">·</span>
+                    )}
+                  </>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
+      ))}
     </div>
 
-    <!-- Default View: Vertical Timeline -->
-    <div id="mobile-timeline-wrapper" class="block space-y-10" aria-label="Career timeline">
-        <div class="space-y-8 border-l-2 border-slate-200 dark:border-slate-800 ml-3 pl-8 max-w-full overflow-hidden">
-            {experience.map((job, index) => (
-                <div class="relative">
-                    <div class={`absolute w-4 h-4 rounded-full ${index === 0 ? 'bg-brand-500' : 'bg-slate-300 dark:bg-slate-700'} -left-[41px] top-1.5 border-4 border-slate-50 dark:border-slate-950`}></div>
-                    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-baseline mb-1.5">
-                        <h3 class="text-xl font-bold text-slate-900 dark:text-white">{job.role}</h3>
-                        <span class={`text-sm font-semibold tabular-nums ${index === 0 ? 'text-brand-500 bg-brand-50 dark:bg-brand-500/10' : 'text-slate-500 bg-slate-100 dark:bg-slate-800'} px-3 py-1 rounded-full w-max mt-2 sm:mt-0`}>{job.period}</span>
-                    </div>
-                    <h4 class="text-base font-medium text-slate-700 dark:text-slate-300 mb-3 flex flex-wrap items-center gap-2">
-                        <i class="ph-fill ph-buildings text-slate-500 dark:text-slate-400" aria-hidden="true"></i>
-                        <span>{job.company}</span>
-                        {job.location && (
-                            <>
-                                <span aria-hidden="true" class="text-slate-400">·</span>
-                                <span class="text-sm text-slate-500 dark:text-slate-400">{job.location}</span>
-                            </>
-                        )}
-                    </h4>
-                    <div class="text-slate-600 dark:text-slate-400 leading-relaxed bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
-                        {job.project && (
-                            <p class="text-xs font-medium text-slate-500 dark:text-slate-400 mb-3 pb-3 border-b border-slate-100 dark:border-slate-800">
-                                {job.project}
-                            </p>
-                        )}
-                        <ul class="list-disc pl-5 space-y-1.5 text-sm">
-                            {job.highlights.map(highlight => (
-                                <li>{highlight}</li>
-                            ))}
-                        </ul>
-                        {job.skillsLearned && job.skillsLearned.length > 0 && (
-                            <div class="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2">
-                                <span class="text-xs font-semibold text-slate-500 dark:text-slate-400 mr-1">Skills learned:</span>
-                                {job.skillsLearned.map(skill => (
-                                    <span class="px-2 py-0.5 text-xs font-medium rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                                        {skill}
-                                    </span>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                </div>
-            ))}
-        </div>
-
-        {education.length > 0 && (
-            <div class="pt-4">
-                <h3 class="text-xl font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-                    <i class="ph-fill ph-graduation-cap text-brand-500" aria-hidden="true"></i>
-                    <span>Education</span>
-                </h3>
-                <div class="grid grid-cols-1 gap-4">
-                    {education.map(edu => (
-                        <div class="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                            <div>
-                                <h4 class="text-base font-bold text-slate-900 dark:text-white">{edu.degree}</h4>
-                                <p class="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
-                                    {edu.institution}{edu.location ? ` · ${edu.location}` : ''}
-                                </p>
-                            </div>
-                            <span class="text-xs font-semibold tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
-                                {edu.period}
-                            </span>
-                        </div>
-                    ))}
-                </div>
+    {education.length > 0 && (
+      <div class="pt-4">
+        <h3 class="text-xl font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
+          <i class="ph-fill ph-graduation-cap text-brand-500" aria-hidden="true"></i>
+          <span>Education</span>
+        </h3>
+        <div class="grid grid-cols-1 gap-4">
+          {education.map((edu) => (
+            <div class="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div>
+                <h4 class="text-base font-bold text-slate-900 dark:text-white">{edu.degree}</h4>
+                <p class="text-sm text-slate-600 dark:text-slate-400 mt-0.5">
+                  {edu.institution}{edu.location ? ` · ${edu.location}` : ''}
+                </p>
+              </div>
+              <span class="text-xs font-semibold tabular-nums text-slate-500 dark:text-slate-400 shrink-0">
+                {edu.period}
+              </span>
             </div>
-        )}
-    </div>
+          ))}
+        </div>
+      </div>
+    )}
+  </div>
 
-    <!-- Interactive Career Journey (Hidden by default) -->
+  <!-- Opt-In Interactive Career Journey (Hidden by default) -->
+  <div id="journey-interactive-wrapper" class="hidden w-full">
+    <!-- Desktop Continuous-Walk Stage (>= 768px) -->
     <div
-        class="hidden relative w-full bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 shadow-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-        id="desktop-journey-container"
-        tabindex="0"
-        role="region"
-        aria-label="Interactive Career Journey"
+      class="hidden md:block relative w-full bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 shadow-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+      id="desktop-journey-container"
+      tabindex="0"
+      role="region"
+      aria-label="Interactive Career Journey"
     >
-        <!-- Top Controls HUD -->
-        <div class="absolute top-0 left-0 right-0 px-6 py-4 flex flex-wrap justify-between items-center gap-4 z-20 bg-gradient-to-b from-slate-950 via-slate-950/90 to-transparent">
-            <div class="min-w-0">
-                <h2 class="text-lg sm:text-xl font-extrabold tracking-tight text-white flex items-center gap-2">
-                    <i class="ph-fill ph-game-controller text-brand-400" aria-hidden="true"></i>
-                    <span>Interactive Career Journey</span>
-                </h2>
-                <div class="flex items-center gap-2 text-xs text-slate-400 tabular-nums mt-0.5">
-                    <span id="journey-stop-counter">Pitstop 1 / {journeyEvents.length}</span>
-                    <span aria-hidden="true">·</span>
-                    <span id="journey-active-summary" class="truncate max-w-[280px] sm:max-w-[380px]">
-                        {journeyEvents[0] ? `${journeyEvents[0].typeLabel} · ${journeyEvents[0].title}` : ''}
+      <!-- Top Controls HUD -->
+      <div class="absolute top-0 left-0 right-0 px-6 py-4 flex justify-between items-center gap-4 z-20 bg-gradient-to-b from-slate-950 via-slate-950/90 to-transparent">
+        <div class="min-w-0">
+          <h3 class="text-lg font-bold tracking-tight text-white flex items-center gap-2">
+            <i class="ph-fill ph-compass text-brand-400" aria-hidden="true"></i>
+            <span>Interactive Career Journey</span>
+          </h3>
+          <div class="flex items-center gap-2 text-xs text-slate-400 tabular-nums mt-0.5">
+            <span id="journey-beat-counter" class="whitespace-nowrap shrink-0">
+              Step 1 / {journeyModel.orderedBeats.length}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span id="journey-active-summary" class="truncate max-w-[360px] text-slate-300">
+              {firstBeat ? `${firstBeat.company} · ${firstBeat.badgeLabel}` : ''}
+            </span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2.5 shrink-0">
+          <button
+            id="journey-prev-btn"
+            type="button"
+            aria-label="Previous highlight"
+            class="w-10 h-10 rounded-full bg-slate-800/85 hover:bg-slate-700 text-white flex items-center justify-center transition-colors border border-slate-700 shrink-0"
+          >
+            <i class="ph-bold ph-caret-left" aria-hidden="true"></i>
+          </button>
+          <button
+            id="journey-play-btn"
+            type="button"
+            aria-label="Pause Journey"
+            class="min-h-[40px] px-4 py-2 rounded-full bg-brand-500 hover:bg-brand-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-lg shadow-brand-500/20 whitespace-nowrap shrink-0"
+          >
+            <i id="journey-play-icon" class="ph-fill ph-pause" aria-hidden="true"></i>
+            <span id="journey-play-text">Pause Journey</span>
+          </button>
+          <button
+            id="journey-next-btn"
+            type="button"
+            aria-label="Next highlight"
+            class="w-10 h-10 rounded-full bg-slate-800/85 hover:bg-slate-700 text-white flex items-center justify-center transition-colors border border-slate-700 shrink-0"
+          >
+            <i class="ph-bold ph-caret-right" aria-hidden="true"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Camera Viewport -->
+      <div id="journey-viewport" class="w-full h-full relative overflow-hidden bg-slate-950">
+        <!-- Subtle Coordinate Grid -->
+        <div class="absolute inset-0 bg-[linear-gradient(to_right,#1e293b18_1px,transparent_1px),linear-gradient(to_bottom,#1e293b18_1px,transparent_1px)] bg-[size:40px_40px] pointer-events-none"></div>
+
+        <!-- Moving World Layer -->
+        <div id="journey-world" class="absolute top-0 left-0 h-full w-[3600px] will-change-transform">
+          <!-- Architectural Skyline Backdrop -->
+          <svg
+            id="journey-environment"
+            width="3600"
+            height="640"
+            viewBox="0 0 3600 640"
+            class="journey-road-layer absolute inset-0 w-full h-full pointer-events-none"
+            aria-hidden="true"
+          ></svg>
+
+          <!-- Layered Career Road SVG -->
+          <svg
+            id="journey-svg-canvas"
+            width="3600"
+            height="640"
+            viewBox="0 0 3600 640"
+            class="journey-road-layer absolute inset-0 w-full h-full pointer-events-none"
+          >
+            <defs>
+              <linearGradient id="route-body-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#164e63" />
+                <stop offset="48%" stop-color="#155e75" />
+                <stop offset="100%" stop-color="#115e59" />
+              </linearGradient>
+              <linearGradient id="route-lane-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#38bdf8" />
+                <stop offset="55%" stop-color="#2dd4bf" />
+                <stop offset="100%" stop-color="#5eead4" />
+              </linearGradient>
+            </defs>
+
+            <path id="journey-bg-shadow" fill="none" stroke="rgba(2, 6, 23, 0.8)" stroke-width="56" stroke-linecap="round" transform="translate(0, 10)" />
+            <path id="journey-bg-path" fill="none" stroke="rgba(8, 47, 73, 0.95)" stroke-width="50" stroke-linecap="round" />
+            <path id="journey-route-body" fill="none" stroke="url(#route-body-grad)" stroke-width="40" stroke-linecap="round" />
+            <path id="journey-route-lane" fill="none" stroke="url(#route-lane-grad)" stroke-width="20" stroke-linecap="round" />
+            <path id="journey-inner-path" fill="none" stroke="rgba(224, 242, 254, 0.32)" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 14" />
+            <path id="journey-active-path" fill="none" stroke="rgba(240, 253, 250, 0.92)" stroke-width="4" stroke-linecap="round" stroke-dasharray="0" stroke-dashoffset="0" />
+          </svg>
+
+          <!-- Glowing Footstep Trail Pool -->
+          <svg
+            id="journey-trail-layer"
+            width="3600"
+            height="640"
+            viewBox="0 0 3600 640"
+            class="journey-trail-layer absolute inset-0 w-full h-full pointer-events-none"
+            aria-hidden="true"
+          ></svg>
+
+          <!-- Compact Company Station Landmarks (N + 1 nodes) -->
+          <div id="journey-stations-container" class="journey-stations-layer absolute inset-0 w-full h-full pointer-events-none">
+            {journeyModel.stations.map((station) => (
+              <button
+                type="button"
+                class="station-landmark absolute pointer-events-auto opacity-0 transition-opacity duration-300"
+                data-station-index={station.index}
+                data-is-present={station.isPresent ? 'true' : 'false'}
+                data-state="upcoming"
+                aria-label={
+                  station.isPresent
+                    ? `Jump to Present (${station.period})`
+                    : `Jump to ${station.company}: ${station.role} (${station.period})`
+                }
+              >
+                <span class="station-node w-10 h-10 rounded-xl bg-slate-900 border-2 border-slate-700 text-slate-400 flex items-center justify-center text-lg shadow-xl transition-all duration-300">
+                  {station.isPresent ? (
+                    <i class="ph-fill ph-flag-checkered" aria-hidden="true"></i>
+                  ) : (
+                    <i class="ph-fill ph-buildings" aria-hidden="true"></i>
+                  )}
+                  <span class="station-checkmark absolute -bottom-1.5 -right-1.5 w-4 h-4 bg-emerald-500 rounded-full border-2 border-slate-950 flex items-center justify-center text-white opacity-0 transition-opacity duration-300">
+                    <i class="ph-bold ph-check text-[9px]" aria-hidden="true"></i>
+                  </span>
+                </span>
+                <span class="station-label">
+                  <span class="station-company block text-xs font-bold text-slate-100 whitespace-nowrap">
+                    {station.company}
+                  </span>
+                  <span class="station-role block text-[11px] text-slate-400 truncate max-w-[168px]">
+                    {station.isPresent ? station.period : station.role}
+                  </span>
+                  {!station.isPresent && (
+                    <span class="station-period block text-[10px] text-slate-500 tabular-nums whitespace-nowrap">
+                      {station.period}
                     </span>
-                </div>
-            </div>
+                  )}
+                </span>
+              </button>
+            ))}
+          </div>
 
-            <div class="flex items-center gap-2.5 shrink-0">
-                <button
-                    id="journey-prev-btn"
-                    type="button"
-                    aria-label="Previous pitstop"
-                    class="w-10 h-10 rounded-full bg-slate-800/85 hover:bg-slate-700 text-white flex items-center justify-center transition-colors border border-slate-700 shrink-0"
-                >
-                    <i class="ph-bold ph-caret-left" aria-hidden="true"></i>
-                </button>
-                <button
-                    id="journey-play-btn"
-                    type="button"
-                    aria-label="Pause Journey"
-                    class="min-h-[40px] px-4 py-2 rounded-full bg-brand-500 hover:bg-brand-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-lg shadow-brand-500/20 whitespace-nowrap shrink-0"
-                >
-                    <i id="journey-play-icon" class="ph-fill ph-pause" aria-hidden="true"></i>
-                    <span id="journey-play-text">Pause Journey</span>
-                </button>
-                <button
-                    id="journey-next-btn"
-                    type="button"
-                    aria-label="Next pitstop"
-                    class="w-10 h-10 rounded-full bg-slate-800/85 hover:bg-slate-700 text-white flex items-center justify-center transition-colors border border-slate-700 shrink-0"
-                >
-                    <i class="ph-bold ph-caret-right" aria-hidden="true"></i>
-                </button>
-            </div>
-        </div>
-
-        <!-- Camera Container World -->
-        <div id="journey-viewport" class="w-full h-full relative overflow-hidden bg-slate-950">
-            <!-- Background Grid -->
-            <div class="absolute inset-0 bg-[linear-gradient(to_right,#1e293b15_1px,transparent_1px),linear-gradient(to_bottom,#1e293b15_1px,transparent_1px)] bg-[size:40px_40px]"></div>
-
-            <!-- Moving World Track Layer (camera driven directly in rAF) -->
-            <div id="journey-world" class="absolute top-0 left-0 h-full w-[2800px] will-change-transform">
-                <div id="journey-time-axis" class="journey-time-layer absolute left-0 bottom-[6.75rem] h-11 pointer-events-none" aria-label="Career years">
-                    <div class="journey-time-axis-line"></div>
-                    {journeyYears.map(year => (
-                        <div class="journey-time-marker tabular-nums" data-year={year}>
-                            <span>{year}</span>
-                            <i></i>
-                        </div>
-                    ))}
+          <!-- Articulated Side-Profile Character + Overhead Floating Achievement Callout -->
+          <div
+            id="journey-avatar"
+            class="absolute top-0 left-0 w-16 h-20 z-30 flex items-center justify-center pointer-events-none"
+            style="offset-path: path('M0,0'); offset-distance: 0%; offset-rotate: 0deg; margin-top: -36px;"
+          >
+            <!-- Layer 1: Overhead Floating Achievement Callout (Sibling of SVG so facing-left never mirrors text) -->
+            <div
+              id="journey-overhead-callout"
+              class="journey-overhead-callout pointer-events-auto"
+              role="status"
+              aria-live="polite"
+            >
+              <div class="callout-card relative w-[332px] sm:w-[376px] rounded-2xl bg-slate-900/92 border border-slate-700/80 shadow-[0_18px_48px_rgba(2,6,23,0.75)] backdrop-blur-xl px-4 py-3.5 text-left overflow-hidden">
+                <!-- Segment Progress Hairline -->
+                <div class="absolute top-0 left-0 right-0 h-[2px] bg-slate-800/90 overflow-hidden">
+                  <div
+                    id="journey-callout-progress-fill"
+                    class="h-full bg-gradient-to-r from-cyan-400 to-brand-400 origin-left"
+                    style="transform: scaleX(0);"
+                  ></div>
                 </div>
 
-                <!-- Architectural skyline backdrop -->
-                <svg id="journey-environment" width="2800" height="640" viewBox="0 0 2800 640" class="journey-road-layer absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true"></svg>
-
-                <!-- SVG Pathway Line -->
-                <svg id="journey-svg-canvas" width="2800" height="640" viewBox="0 0 2800 640" class="journey-road-layer absolute inset-0 w-full h-full pointer-events-none">
-                    <defs>
-                        <linearGradient id="route-body-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="0%" stop-color="#164e63" />
-                            <stop offset="48%" stop-color="#155e75" />
-                            <stop offset="100%" stop-color="#115e59" />
-                        </linearGradient>
-                        <linearGradient id="route-lane-grad" x1="0%" y1="0%" x2="100%" y2="0%">
-                            <stop offset="0%" stop-color="#38bdf8" />
-                            <stop offset="55%" stop-color="#2dd4bf" />
-                            <stop offset="100%" stop-color="#5eead4" />
-                        </linearGradient>
-                        <pattern id="grid-pattern" width="60" height="60" patternUnits="userSpaceOnUse">
-                            <path d="M 60 0 L 0 0 0 60" fill="none" stroke="rgba(255,255,255,0.02)" stroke-width="1"/>
-                        </pattern>
-                    </defs>
-                    <rect width="100%" height="100%" fill="url(#grid-pattern)" />
-
-                    <!-- Layered route: depth, body, travel lane, and illuminated progress line -->
-                    <path id="journey-bg-shadow" fill="none" stroke="rgba(2, 6, 23, 0.8)" stroke-width="58" stroke-linecap="round" transform="translate(0, 10)"/>
-                    <path id="journey-bg-path" fill="none" stroke="rgba(8, 47, 73, 0.95)" stroke-width="52" stroke-linecap="round"/>
-                    <path id="journey-route-body" fill="none" stroke="url(#route-body-grad)" stroke-width="42" stroke-linecap="round"/>
-                    <path id="journey-route-lane" fill="none" stroke="url(#route-lane-grad)" stroke-width="22" stroke-linecap="round"/>
-                    <path id="journey-inner-path" fill="none" stroke="rgba(224, 242, 254, 0.32)" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 14"/>
-                    <path id="journey-active-path" fill="none" stroke="rgba(240, 253, 250, 0.92)" stroke-width="4" stroke-linecap="round" stroke-dasharray="0" stroke-dashoffset="0"/>
-                </svg>
-
-                <!-- Glowing Footstep Motion Trail Layer -->
-                <svg id="journey-trail-layer" width="2800" height="640" viewBox="0 0 2800 640" class="journey-trail-layer absolute inset-0 w-full h-full pointer-events-none" aria-hidden="true"></svg>
-
-                <!-- Container for Pitstop Cards -->
-                <div id="journey-milestones-container" class="journey-events-layer absolute inset-0 w-full h-full pointer-events-none">
-                    {journeyEvents.map((event, index) => (
-                        <button
-                            type="button"
-                            class="absolute stage-card pointer-events-auto opacity-0 transition-all duration-300"
-                            data-index={index}
-                            data-kind={event.kind}
-                            data-state="upcoming"
-                            data-holding="false"
-                            data-placement="above"
-                            aria-label={`Jump to ${event.typeLabel}: ${event.title} (${event.period})`}
-                        >
-                            <div
-                                class="w-12 h-12 rounded-2xl bg-slate-900 border-2 border-slate-700 text-slate-400 flex items-center justify-center text-xl shadow-xl cursor-pointer transition-all duration-300 stage-icon relative z-10"
-                                data-index={index}
-                            >
-                                {event.kind === 'job-start' && <i class="ph-fill ph-buildings stage-icon-inner" aria-hidden="true"></i>}
-                                {event.kind === 'achievement' && <i class="ph-fill ph-trophy stage-icon-inner" aria-hidden="true"></i>}
-                                {event.kind === 'skill-pitstop' && <i class="ph-fill ph-lightning stage-icon-inner" aria-hidden="true"></i>}
-                                <div class="absolute -bottom-1.5 -right-1.5 w-5 h-5 bg-emerald-500 rounded-full border-2 border-slate-900 flex items-center justify-center text-white opacity-0 transition-opacity duration-300 stage-checkmark">
-                                    <i class="ph-bold ph-check text-[10px]" aria-hidden="true"></i>
-                                </div>
-                            </div>
-                            <span class="stage-connector" aria-hidden="true"></span>
-                            <div class="bg-slate-900/75 border border-slate-700/60 rounded-xl p-3.5 text-left w-[min(17.5rem,calc(100vw-3rem))] shadow-[0_8px_32px_rgba(0,0,0,0.5)] backdrop-blur-xl transition-all duration-300 stage-details cursor-pointer overflow-hidden relative before:absolute before:inset-0 before:bg-gradient-to-b before:from-white/5 before:to-transparent before:pointer-events-none">
-                                <!-- Dwell countdown hairline -->
-                                <div class="absolute top-0 left-0 right-0 h-0.5 bg-slate-800/80 overflow-hidden opacity-0 transition-opacity duration-200 stage-hold-track">
-                                    <div class="h-full bg-cyan-400 origin-left scale-x-0 stage-hold-fill"></div>
-                                </div>
-
-                                <div class="flex items-center gap-1.5 text-[11px] font-medium text-slate-400 tabular-nums stage-meta">
-                                    <span class="stage-period">{event.period}</span>
-                                    <span aria-hidden="true">·</span>
-                                    <span class="stage-event-type">{event.typeLabel}</span>
-                                </div>
-                                <h4 class="text-sm font-bold text-slate-100 stage-role leading-snug mt-1">{event.title}</h4>
-                                <p class="text-xs text-slate-400 stage-company mt-1 leading-relaxed">{event.supportingInfo}</p>
-
-                                {event.kind === 'skill-pitstop' && event.skills.length > 0 && (
-                                    <div class="stage-skill-chips mt-2.5 flex flex-wrap gap-1.5" aria-label="Skills learned at this pitstop">
-                                        {event.skills.map((skill, skillIdx) => (
-                                            <span
-                                                class="skill-chip px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-400/30"
-                                                style={`--chip-index: ${skillIdx};`}
-                                            >
-                                                {skill}
-                                            </span>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                        </button>
-                    ))}
-                </div>
-
-                <!-- Articulated Side-Profile SVG Character (Strictly Upright, Left/Right Flip Only) -->
-                <div
-                    id="journey-avatar"
-                    class="absolute top-0 left-0 w-16 h-20 z-30 flex items-center justify-center pointer-events-none"
-                    style="offset-path: path('M0,0'); offset-distance: 0%; offset-rotate: 0deg; margin-top: -35px;"
-                >
-                    <svg
-                        viewBox="0 0 64 80"
-                        class="w-full h-full overflow-visible journey-avatar-svg"
-                        role="img"
-                        aria-label="Career journey traveler"
+                <!-- Crossfading Beat Content -->
+                <div id="journey-callout-body" class="callout-body">
+                  <div class="flex items-center justify-between gap-2 text-[11px] font-medium">
+                    <div class="flex items-center gap-1.5 min-w-0">
+                      <span id="journey-callout-company" class="font-bold text-brand-400 whitespace-nowrap shrink-0">
+                        {firstBeat?.company ?? ''}
+                      </span>
+                      <span aria-hidden="true" class="text-slate-500">·</span>
+                      <span id="journey-callout-badge" class="text-slate-300 tabular-nums truncate">
+                        {firstBeat?.badgeLabel ?? ''}
+                      </span>
+                    </div>
+                    <span
+                      id="journey-callout-hover-hint"
+                      class="hidden text-[10px] font-semibold text-cyan-300 whitespace-nowrap shrink-0"
                     >
-                        <!-- Ground Shadow -->
-                        <ellipse cx="32" cy="75" rx="14" ry="4" fill="rgba(2, 6, 23, 0.58)" class="char-shadow" />
+                      Paused
+                    </span>
+                  </div>
 
-                        <!-- Far Leg (dark slate depth) -->
-                        <g class="char-leg-far">
-                            <rect x="28" y="48" width="6.5" height="20" rx="3.2" fill="#1e293b" />
-                            <path d="M 27.5 66 Q 32 65 38 67.5 L 38 71.5 Q 32 72 27.5 71 Z" fill="#0f172a" />
-                        </g>
+                  <p
+                    id="journey-callout-text"
+                    class="mt-1.5 text-[13.5px] leading-relaxed text-slate-100 font-medium"
+                  >
+                    {firstBeat?.text ?? ''}
+                  </p>
 
-                        <!-- Far Arm (dark slate depth) -->
-                        <g class="char-arm-far">
-                            <rect x="29.5" y="30" width="5.5" height="17" rx="2.75" fill="#334155" />
-                            <circle cx="32.2" cy="48" r="2.6" fill="#64748b" />
-                        </g>
-
-                        <!-- Upper Body Group (Backpack + Jacket + Side-Profile Head) -->
-                        <g class="char-upper-body">
-                            <!-- Explorer Backpack -->
-                            <rect x="17" y="29" width="8.5" height="19" rx="3.5" fill="#0f172a" stroke="#1e293b" stroke-width="1" />
-                            <line x1="19" y1="34" x2="23.5" y2="34" stroke="#14b8a6" stroke-width="1.6" stroke-linecap="round" />
-
-                            <!-- Torso / Jacket -->
-                            <rect x="24" y="27" width="15" height="23" rx="6" fill="#334155" />
-                            <path d="M 32 27 L 39 29 L 39 48 L 32 49 Z" fill="#1e293b" />
-                            <!-- Teal Jacket Trim -->
-                            <line x1="35.5" y1="30" x2="35.5" y2="46" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" />
-
-                            <!-- Side-Profile Head & Helmet/Visor facing right -->
-                            <circle cx="32" cy="17" r="9.5" fill="#e2e8f0" />
-                            <!-- Cap / Hair Crown sweeping back -->
-                            <path d="M 22.5 16.5 C 22 9.5, 29 6.5, 37.5 8.5 C 40.5 9.2, 42.5 11.5, 43 13 L 34 13.5 C 29 13.5, 26 15, 24 18.5 Z" fill="#0f172a" />
-                            <!-- Forward Visor -->
-                            <path d="M 33.5 14 L 42 14.5 C 43 15.5, 42.8 18, 40.8 18.5 L 34 18.5 Z" fill="#2dd4bf" />
-                            <!-- Side Headset / Earpiece -->
-                            <rect x="27" y="14.5" width="4" height="5.5" rx="2" fill="#0d9488" />
-                        </g>
-
-                        <!-- Near Leg (lighter foreground) -->
-                        <g class="char-leg-near">
-                            <rect x="28.5" y="48" width="7" height="20.5" rx="3.5" fill="#475569" />
-                            <path d="M 28 66.5 Q 33.5 65.5 39.5 68 L 39.5 72 Q 33.5 72.5 28 71.5 Z" fill="#0f172a" />
-                            <line x1="28.5" y1="71.2" x2="39" y2="71.2" stroke="#2dd4bf" stroke-width="1.6" stroke-linecap="round" />
-                        </g>
-
-                        <!-- Near Arm (lighter foreground) -->
-                        <g class="char-arm-near">
-                            <rect x="29" y="30" width="6" height="17.5" rx="3" fill="#64748b" />
-                            <circle cx="32" cy="48.5" r="2.8" fill="#cbd5e1" />
-                        </g>
-                    </svg>
+                  <!-- Present Summary Footer (Visible only at terminal Present station) -->
+                  <div
+                    id="journey-callout-present-footer"
+                    class="hidden mt-3 pt-2.5 border-t border-slate-800 flex items-center justify-between gap-3"
+                  >
+                    <span
+                      id="journey-callout-present-stats"
+                      class="text-[11px] text-slate-400 tabular-nums whitespace-nowrap"
+                    >
+                      {journeyModel.totalYearsSpan}+ yrs · {journeyModel.currentRoleSummary.totalRoles} roles · {journeyModel.currentRoleSummary.totalSkills} skills
+                    </span>
+                    <button
+                      id="journey-callout-replay-btn"
+                      type="button"
+                      class="px-3 py-1.5 rounded-lg bg-brand-500 hover:bg-brand-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+                    >
+                      <i class="ph-bold ph-arrow-counter-clockwise text-xs" aria-hidden="true"></i>
+                      <span>Replay Journey</span>
+                    </button>
+                  </div>
                 </div>
+              </div>
+              <!-- Pointer stem anchored to character's head -->
+              <div class="callout-stem" aria-hidden="true"></div>
             </div>
 
-            <!-- Bottom HUD: Collected Skills Tray + Interactive Scrubber -->
-            <div class="absolute bottom-0 left-0 right-0 px-6 pb-4 pt-6 z-20 bg-gradient-to-t from-slate-950 via-slate-950/95 to-transparent">
-                <div class="w-full max-w-3xl mx-auto space-y-2.5">
-                    <!-- Collected Skills Tray -->
-                    <div class="flex items-center gap-3 px-3.5 py-2 rounded-xl bg-slate-900/80 border border-slate-800/90 backdrop-blur-md">
-                        <div class="flex items-center gap-2 shrink-0 text-xs font-semibold text-slate-300">
-                            <i class="ph-fill ph-lightning text-emerald-400 text-sm" aria-hidden="true"></i>
-                            <span>Skills Unlocked</span>
-                            <span id="journey-skills-count" class="tabular-nums text-emerald-300 font-bold">0 / {allUniqueSkills.length}</span>
-                        </div>
-                        <div class="w-px h-4 bg-slate-800 shrink-0" aria-hidden="true"></div>
-                        <div
-                            id="journey-collected-skills"
-                            class="flex-1 flex items-center gap-1.5 overflow-x-auto hide-scrollbar min-h-[26px]"
-                            aria-live="polite"
-                        >
-                            <span id="journey-skills-empty" class="text-xs text-slate-500 whitespace-nowrap">
-                                Reach a skill pitstop to unlock skills along the route
-                            </span>
-                        </div>
-                    </div>
+            <!-- Articulated Side-Profile SVG Walker -->
+            <svg
+              viewBox="0 0 64 80"
+              class="w-full h-full overflow-visible journey-avatar-svg pointer-events-none"
+              role="img"
+              aria-label="Career journey traveler"
+            >
+              <ellipse cx="32" cy="75" rx="14" ry="4" fill="rgba(2, 6, 23, 0.58)" class="char-shadow" />
+              <g class="char-leg-far">
+                <rect x="28" y="48" width="6.5" height="20" rx="3.2" fill="#1e293b" />
+                <path d="M 27.5 66 Q 32 65 38 67.5 L 38 71.5 Q 32 72 27.5 71 Z" fill="#0f172a" />
+              </g>
+              <g class="char-arm-far">
+                <rect x="29.5" y="30" width="5.5" height="17" rx="2.75" fill="#334155" />
+                <circle cx="32.2" cy="48" r="2.6" fill="#64748b" />
+              </g>
+              <g class="char-upper-body">
+                <rect x="17" y="29" width="8.5" height="19" rx="3.5" fill="#0f172a" stroke="#1e293b" stroke-width="1" />
+                <line x1="19" y1="34" x2="23.5" y2="34" stroke="#14b8a6" stroke-width="1.6" stroke-linecap="round" />
+                <rect x="24" y="27" width="15" height="23" rx="6" fill="#334155" />
+                <path d="M 32 27 L 39 29 L 39 48 L 32 49 Z" fill="#1e293b" />
+                <line x1="35.5" y1="30" x2="35.5" y2="46" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" />
+                <circle cx="32" cy="17" r="9.5" fill="#e2e8f0" />
+                <path d="M 22.5 16.5 C 22 9.5, 29 6.5, 37.5 8.5 C 40.5 9.2, 42.5 11.5, 43 13 L 34 13.5 C 29 13.5, 26 15, 24 18.5 Z" fill="#0f172a" />
+                <path d="M 33.5 14 L 42 14.5 C 43 15.5, 42.8 18, 40.8 18.5 L 34 18.5 Z" fill="#2dd4bf" />
+                <rect x="27" y="14.5" width="4" height="5.5" rx="2" fill="#0d9488" />
+              </g>
+              <g class="char-leg-near">
+                <rect x="28.5" y="48" width="7" height="20.5" rx="3.5" fill="#475569" />
+                <path d="M 28 66.5 Q 33.5 65.5 39.5 68 L 39.5 72 Q 33.5 72.5 28 71.5 Z" fill="#0f172a" />
+                <line x1="28.5" y1="71.2" x2="39" y2="71.2" stroke="#2dd4bf" stroke-width="1.6" stroke-linecap="round" />
+              </g>
+              <g class="char-arm-near">
+                <rect x="29" y="30" width="6" height="17.5" rx="3" fill="#64748b" />
+                <circle cx="32" cy="48.5" r="2.8" fill="#cbd5e1" />
+              </g>
+            </svg>
+          </div>
 
-                    <!-- Scrubber Progress Bar -->
-                    <div class="relative flex items-center h-6">
-                        <div class="h-2 w-full bg-slate-800 rounded-full overflow-hidden shadow-inner cursor-pointer" id="journey-scrubber-bg">
-                            <div id="journey-progress-bar" class="h-full bg-gradient-to-r from-cyan-500 to-brand-500 w-0 rounded-full pointer-events-none"></div>
-                        </div>
-                        <!-- Interactive pitstop markers on scrubber -->
-                        <div id="journey-scrubber-nodes" class="absolute inset-0 pointer-events-none"></div>
-                    </div>
-                </div>
+          <!-- Layer 3: Synchronized 1-Year Time Axis & Live Date Indicator -->
+          <div
+            id="journey-time-axis"
+            class="journey-time-layer absolute left-0 bottom-[6.25rem] h-11 pointer-events-none"
+            aria-label="Career years"
+          >
+            <div class="journey-time-axis-line"></div>
+            {journeyYears.map((year) => (
+              <div
+                class="journey-time-marker tabular-nums"
+                data-year={year}
+                data-state="upcoming"
+                data-visible-label="true"
+              >
+                <span class="year-label">{year}</span>
+                <i></i>
+              </div>
+            ))}
+            <div
+              id="journey-live-date-pill"
+              class="journey-live-date-pill tabular-nums"
+              aria-hidden="true"
+            >
+              <span id="journey-live-date-text">{journeyModel.stations[0]?.startDateLabel ?? ''}</span>
             </div>
+          </div>
         </div>
+
+        <!-- Bottom Controls: Progressive Skills Tray + Interactive Scrubber -->
+        <div class="absolute bottom-0 left-0 right-0 px-6 pb-4 pt-5 z-20 bg-gradient-to-t from-slate-950 via-slate-950/95 to-transparent">
+          <div class="w-full max-w-4xl mx-auto space-y-2.5">
+            <!-- Progressive Skills Unlocked Tray -->
+            <div class="flex items-center gap-3 px-3.5 py-2 rounded-xl bg-slate-900/85 border border-slate-800/90 backdrop-blur-md">
+              <div class="flex items-center gap-2 shrink-0 text-xs font-semibold text-slate-300">
+                <i class="ph-fill ph-lightning text-emerald-400 text-sm" aria-hidden="true"></i>
+                <span>Skills Unlocked</span>
+                <span id="journey-skills-count" class="tabular-nums text-emerald-300 font-bold">
+                  0 / {journeyModel.allUniqueSkills.length}
+                </span>
+              </div>
+              <div class="w-px h-4 bg-slate-800 shrink-0" aria-hidden="true"></div>
+              <div
+                id="journey-collected-skills"
+                class="flex-1 flex items-center gap-1.5 overflow-x-auto hide-scrollbar min-h-[24px]"
+                aria-live="polite"
+              >
+                <span class="text-xs text-slate-500 whitespace-nowrap">
+                  Walk along each role to unlock skills progressively
+                </span>
+              </div>
+            </div>
+
+            <!-- Interactive Scrubber Progress Bar -->
+            <div class="relative flex items-center h-6">
+              <div
+                class="h-2 w-full bg-slate-800 rounded-full overflow-hidden shadow-inner cursor-pointer"
+                id="journey-scrubber-bg"
+                role="slider"
+                aria-label="Career journey timeline scrubber"
+                aria-valuemin="0"
+                aria-valuemax="100"
+                aria-valuenow="0"
+              >
+                <div
+                  id="journey-progress-bar"
+                  class="h-full bg-gradient-to-r from-cyan-500 to-brand-500 w-0 rounded-full pointer-events-none"
+                ></div>
+              </div>
+              <div id="journey-scrubber-nodes" class="absolute inset-0 pointer-events-none"></div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
+
+    <!-- Mobile Touch-Stepper (< 768px) -->
+    <div
+      id="mobile-journey-container"
+      class="block md:hidden w-full bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 shadow-2xl p-4 space-y-4"
+      role="region"
+      aria-label="Interactive Career Journey Mobile Stepper"
+    >
+      <!-- Mobile Header & Live Date -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 text-xs text-slate-400 tabular-nums">
+          <span id="mobile-journey-step-counter" class="font-semibold text-slate-200">
+            Step 1 / {journeyModel.orderedBeats.length}
+          </span>
+          <span aria-hidden="true">·</span>
+          <span id="mobile-journey-date" class="font-bold text-brand-400">
+            {journeyModel.stations[0]?.startDateLabel ?? ''}
+          </span>
+        </div>
+        <span class="text-[11px] text-slate-500 whitespace-nowrap">Swipe or tap</span>
+      </div>
+
+      <!-- Company Station Selector Tabs -->
+      <div
+        id="mobile-journey-stations"
+        class="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-1"
+        role="tablist"
+        aria-label="Career stations"
+      >
+        {journeyModel.stations.map((station) => (
+          <button
+            type="button"
+            class="mobile-station-btn min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+            data-mobile-station-index={station.index}
+            data-active={station.index === 0 ? 'true' : 'false'}
+          >
+            {station.company}
+          </button>
+        ))}
+      </div>
+
+      <!-- Active Beat Card (Touch-Swipeable) -->
+      <div
+        id="mobile-journey-card"
+        class="relative rounded-xl bg-slate-900/90 border border-slate-700/75 p-4 min-h-[168px] flex flex-col justify-between overflow-hidden"
+      >
+        <div class="absolute top-0 left-0 right-0 h-[2px] bg-slate-800 overflow-hidden">
+          <div
+            id="mobile-journey-progress-fill"
+            class="h-full bg-gradient-to-r from-cyan-400 to-brand-400 origin-left transition-transform duration-300"
+            style="transform: scaleX(0);"
+          ></div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="flex items-center gap-1.5 text-xs text-slate-400 tabular-nums">
+            <span id="mobile-journey-company" class="font-bold text-brand-400">
+              {firstBeat?.company ?? ''}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span id="mobile-journey-badge" class="text-slate-300">
+              {firstBeat?.badgeLabel ?? ''}
+            </span>
+          </div>
+          <p id="mobile-journey-text" class="text-sm leading-relaxed text-slate-100 font-medium">
+            {firstBeat?.text ?? ''}
+          </p>
+        </div>
+
+        <div
+          id="mobile-journey-present-footer"
+          class="hidden mt-4 pt-3 border-t border-slate-800 flex items-center justify-between gap-2"
+        >
+          <span class="text-xs text-slate-400 tabular-nums">
+            {journeyModel.totalYearsSpan}+ yrs · {journeyModel.currentRoleSummary.totalRoles} roles · {journeyModel.currentRoleSummary.totalSkills} skills
+          </span>
+          <button
+            id="mobile-journey-replay-btn"
+            type="button"
+            class="min-h-[38px] px-3 py-1.5 rounded-lg bg-brand-500 text-slate-950 font-bold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0"
+          >
+            <i class="ph-bold ph-arrow-counter-clockwise text-xs" aria-hidden="true"></i>
+            <span>Replay</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Touch Controls (>= 44px touch targets) -->
+      <div class="flex items-center justify-between gap-2.5">
+        <button
+          id="mobile-journey-prev-btn"
+          type="button"
+          aria-label="Previous highlight"
+          class="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 font-semibold text-xs flex items-center justify-center gap-1 disabled:opacity-40"
+        >
+          <i class="ph-bold ph-caret-left" aria-hidden="true"></i>
+          <span>Prev</span>
+        </button>
+
+        <button
+          id="mobile-journey-play-btn"
+          type="button"
+          aria-label="Auto-play Journey"
+          class="flex-1 min-h-[44px] px-4 rounded-xl bg-brand-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap"
+        >
+          <i id="mobile-journey-play-icon" class="ph-fill ph-play" aria-hidden="true"></i>
+          <span id="mobile-journey-play-text">Auto-Play</span>
+        </button>
+
+        <button
+          id="mobile-journey-next-btn"
+          type="button"
+          aria-label="Next highlight"
+          class="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 font-semibold text-xs flex items-center justify-center gap-1 disabled:opacity-40"
+        >
+          <span>Next</span>
+          <i class="ph-bold ph-caret-right" aria-hidden="true"></i>
+        </button>
+      </div>
+
+      <!-- Mobile Synchronized Skills Unlocked Tray -->
+      <div class="rounded-xl bg-slate-900/80 border border-slate-800 px-3 py-2.5 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-semibold text-slate-300 flex items-center gap-1.5">
+            <i class="ph-fill ph-lightning text-emerald-400" aria-hidden="true"></i>
+            <span>Skills Unlocked</span>
+          </span>
+          <span id="mobile-journey-skills-count" class="tabular-nums font-bold text-emerald-300">
+            0 / {journeyModel.allUniqueSkills.length}
+          </span>
+        </div>
+        <div
+          id="mobile-journey-collected-skills"
+          class="flex items-center gap-1.5 overflow-x-auto hide-scrollbar min-h-[24px]"
+        >
+          <span class="text-xs text-slate-500 whitespace-nowrap">
+            Step through roles to unlock skills
+          </span>
+        </div>
+      </div>
+    </div>
+  </div>
 </section>
 
+<script type="application/json" id="career-journey-data" set:html={serializedJourneyModel}></script>
+
 <style>
-    #desktop-journey-container {
-        height: clamp(620px, 74vh, 780px);
-    }
-    #journey-viewport {
-        height: 100%;
-    }
-    @media (min-width: 1536px) {
-        #page-experience {
-            width: calc(100vw - 3rem);
-            margin-left: calc((1536px - 100vw) / 2 + 1.5rem);
-            margin-right: 0;
-        }
-    }
-    @media (max-width: 767px) {
-        #mobile-timeline-wrapper {
-            margin-left: 0.75rem;
-            padding-left: 1.5rem;
-        }
-        #desktop-journey-container {
-            display: none !important;
-        }
-        #toggle-timeline-btn {
-            display: none;
-        }
-    }
+  #desktop-journey-container {
+    height: clamp(620px, 74vh, 760px);
+  }
+  #journey-viewport {
+    height: 100%;
+  }
 
-    .hide-scrollbar::-webkit-scrollbar { display: none; }
-    .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .hide-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
 
-    .stage-card {
-        width: 0;
-        height: 0;
-        transform: none;
-        z-index: 10;
-        appearance: none;
-        padding: 0;
-        border: 0;
-        background: transparent;
-        color: inherit;
-        font: inherit;
-        text-align: inherit;
-    }
-    .stage-card:focus-visible .stage-icon,
-    .stage-card:focus-visible .stage-details {
-        outline: 2px solid #67e8f9;
-        outline-offset: 4px;
-    }
-    .stage-icon {
-        position: absolute;
-        left: 0;
-        top: 0;
-        transform: translate(-50%, -50%);
-    }
-    .stage-details {
-        position: absolute;
-        left: var(--card-left, -8.75rem);
-        top: var(--card-top, 4.5rem);
-        z-index: 2;
-    }
-    .stage-connector {
-        position: absolute;
-        left: 0;
-        top: 0;
-        width: 1px;
-        height: var(--connector-length, 3.5rem);
-        background: linear-gradient(to bottom, rgba(94, 234, 212, 0.8), rgba(148, 163, 184, 0.2));
-        transform-origin: top center;
-        transform: translateX(-50%) rotate(var(--connector-angle, 0deg));
-        z-index: 1;
-    }
+  .journey-road-layer {
+    z-index: 1;
+  }
+  .journey-trail-layer {
+    z-index: 2;
+  }
+  .journey-time-layer {
+    z-index: 4;
+  }
+  .journey-stations-layer {
+    z-index: 12;
+  }
 
-    /* Pitstop States */
-    .stage-card[data-state="upcoming"] {
-        filter: saturate(0.4) opacity(0.75);
-    }
-    .stage-card[data-state="upcoming"] .stage-icon {
-        border-color: #475569;
-        color: #94a3b8;
-        box-shadow: 0 0 8px rgba(71, 85, 105, 0.2);
-    }
-    .stage-card[data-state="active"] {
-        filter: saturate(1) opacity(1);
-        z-index: 40;
-    }
-    .stage-card[data-state="completed"] {
-        filter: saturate(0.85) opacity(0.92);
-    }
+  /* Compact Company Station Landmarks */
+  .station-landmark {
+    width: 0;
+    height: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    appearance: none;
+    cursor: pointer;
+    z-index: 12;
+  }
+  .station-landmark:focus-visible .station-node {
+    outline: 2px solid #67e8f9;
+    outline-offset: 4px;
+  }
+  .station-node {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform: translate(-50%, -50%);
+  }
+  .station-label {
+    position: absolute;
+    left: 0;
+    top: 25px;
+    transform: translateX(-50%);
+    text-align: center;
+    padding: 4px 10px;
+    border-radius: 0.65rem;
+    background: rgba(15, 23, 42, 0.78);
+    border: 1px solid rgba(51, 65, 85, 0.65);
+    backdrop-filter: blur(8px);
+    transition: border-color 220ms ease, background-color 220ms ease, opacity 220ms ease;
+    pointer-events: auto;
+  }
 
-    /* Typed active accents paired with labels/icons */
-    .stage-card[data-state="active"][data-kind="job-start"] .stage-icon {
-        border-color: #38bdf8;
-        color: #38bdf8;
-        box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.1), 0 0 22px rgba(56, 189, 248, 0.45);
-    }
-    .stage-card[data-state="active"][data-kind="achievement"] .stage-icon {
-        border-color: #fbbf24;
-        color: #fbbf24;
-        box-shadow: 0 0 0 6px rgba(251, 191, 36, 0.1), 0 0 22px rgba(251, 191, 36, 0.4);
-    }
-    .stage-card[data-state="active"][data-kind="skill-pitstop"] .stage-icon {
-        border-color: #34d399;
-        color: #34d399;
-        box-shadow: 0 0 0 6px rgba(52, 211, 153, 0.12), 0 0 22px rgba(52, 211, 153, 0.45);
-    }
+  .station-landmark[data-state="upcoming"] {
+    opacity: 0.72;
+  }
+  .station-landmark[data-state="upcoming"] .station-node {
+    border-color: #475569;
+    color: #94a3b8;
+  }
+  .station-landmark[data-state="completed"] .station-node {
+    border-color: #14b8a6;
+    color: #2dd4bf;
+    box-shadow: 0 0 14px rgba(20, 184, 166, 0.25);
+  }
+  .station-landmark[data-state="completed"] .station-checkmark {
+    opacity: 1;
+  }
+  .station-landmark[data-state="completed"] .station-label {
+    border-color: rgba(20, 184, 166, 0.35);
+  }
+  .station-landmark[data-state="active"] {
+    z-index: 18;
+    opacity: 1;
+  }
+  .station-landmark[data-state="active"] .station-node {
+    border-color: #38bdf8;
+    color: #38bdf8;
+    box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.14), 0 0 22px rgba(56, 189, 248, 0.45);
+  }
+  .station-landmark[data-state="active"][data-is-present="true"] .station-node {
+    border-color: #2dd4bf;
+    color: #2dd4bf;
+    box-shadow: 0 0 0 6px rgba(45, 212, 191, 0.16), 0 0 24px rgba(45, 212, 191, 0.5);
+  }
+  .station-landmark[data-state="active"] .station-label {
+    background: rgba(15, 23, 42, 0.94);
+    border-color: rgba(56, 189, 248, 0.6);
+    box-shadow: 0 8px 24px rgba(2, 6, 23, 0.55);
+  }
+  .station-landmark[data-state="active"] .station-company {
+    color: #ffffff;
+  }
+  .station-landmark[data-state="active"] .station-period {
+    color: #38bdf8;
+  }
 
-    .stage-card[data-state="active"] .stage-icon::before {
-        content: '';
-        position: absolute;
-        inset: -8px;
-        border: 1px solid rgba(103, 232, 249, 0.45);
-        border-radius: 1rem;
-        animation: milestone-pulse 2.6s ease-out infinite;
-    }
-    .stage-card[data-state="active"][data-kind="skill-pitstop"] .stage-icon::before {
-        border-color: rgba(52, 211, 153, 0.5);
-    }
-    .stage-card[data-state="active"][data-kind="achievement"] .stage-icon::before {
-        border-color: rgba(251, 191, 36, 0.45);
-    }
+  /* Overhead Floating Achievement Callout (Anchored above #journey-avatar) */
+  .journey-overhead-callout {
+    position: absolute;
+    bottom: calc(100% + 12px);
+    left: 50%;
+    transform: translateX(calc(-50% + var(--callout-shift-x, 0px)));
+    z-index: 40;
+    will-change: transform;
+  }
+  .callout-body {
+    opacity: 1;
+    transform: translateY(0);
+    transition: opacity 220ms ease, transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .callout-body.is-swapping {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  .callout-stem {
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    width: 2px;
+    height: 14px;
+    transform: translateX(calc(-50% - var(--callout-stem-offset, 0px)));
+    background: linear-gradient(to bottom, rgba(45, 212, 191, 0.85), rgba(45, 212, 191, 0.05));
+    pointer-events: none;
+  }
 
-    .stage-card[data-state="completed"] .stage-icon {
-        border-color: #14b8a6;
-        color: #2dd4bf;
-        box-shadow: 0 0 12px rgba(20, 184, 166, 0.2);
-    }
+  /* Synchronized 1-Year Time Axis */
+  #journey-time-axis {
+    width: 100%;
+    color: rgba(148, 163, 184, 0.72);
+    font-size: 0.7rem;
+    letter-spacing: 0.03em;
+  }
+  .journey-time-axis-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 1.75rem;
+    height: 1px;
+    background: linear-gradient(
+      to right,
+      transparent,
+      rgba(103, 232, 249, 0.35) 6%,
+      rgba(103, 232, 249, 0.35) 94%,
+      transparent
+    );
+  }
+  .journey-time-marker {
+    position: absolute;
+    top: 0;
+    width: 3.25rem;
+    transform: translateX(-50%);
+    text-align: center;
+    white-space: nowrap;
+    transition: color 200ms ease, opacity 200ms ease;
+  }
+  .journey-time-marker .year-label {
+    display: inline-block;
+    transition: opacity 180ms ease;
+  }
+  .journey-time-marker[data-visible-label="false"] .year-label {
+    opacity: 0;
+  }
+  .journey-time-marker[data-state="active"] .year-label {
+    opacity: 1;
+    color: #5eead4;
+    font-weight: 700;
+  }
+  .journey-time-marker[data-state="completed"] {
+    color: rgba(186, 230, 253, 0.82);
+  }
+  .journey-time-marker i {
+    display: block;
+    width: 1px;
+    height: 0.55rem;
+    margin: 0.25rem auto 0;
+    background: rgba(103, 232, 249, 0.45);
+    transition: background-color 200ms ease, height 200ms ease;
+  }
+  .journey-time-marker[data-state="active"] i {
+    background: #2dd4bf;
+    height: 0.75rem;
+  }
+  .journey-time-marker[data-state="completed"] i {
+    background: rgba(45, 212, 191, 0.75);
+  }
 
-    .stage-card[data-state="active"] .stage-details {
-        background-color: rgba(15, 23, 42, 0.94);
-        border-color: rgba(56, 189, 248, 0.55);
-        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65), 0 0 20px rgba(56, 189, 248, 0.16);
-    }
-    .stage-card[data-state="active"][data-kind="achievement"] .stage-details {
-        border-color: rgba(251, 191, 36, 0.5);
-        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65), 0 0 20px rgba(251, 191, 36, 0.12);
-    }
-    .stage-card[data-state="active"][data-kind="skill-pitstop"] .stage-details {
-        border-color: rgba(52, 211, 153, 0.55);
-        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.65), 0 0 20px rgba(52, 211, 153, 0.15);
-    }
+  /* Live Year Indicator Pill tracking character X along the axis */
+  .journey-live-date-pill {
+    position: absolute;
+    top: 1.05rem;
+    left: 0;
+    transform: translateX(-50%);
+    padding: 0.15rem 0.6rem;
+    border-radius: 9999px;
+    background: #14b8a6;
+    color: #020617;
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+    box-shadow: 0 4px 16px rgba(20, 184, 166, 0.45);
+    z-index: 6;
+    will-change: left;
+  }
 
-    .stage-card[data-state="active"] .stage-period { color: #38bdf8; }
-    .stage-card[data-state="active"][data-kind="achievement"] .stage-event-type { color: #fcd34d; }
-    .stage-card[data-state="active"][data-kind="skill-pitstop"] .stage-event-type { color: #6ee7b7; }
-    .stage-card[data-state="active"] .stage-role { color: #ffffff; }
-    .stage-card[data-state="active"] .stage-company { color: #cbd5e1; }
-    .stage-card[data-state="completed"] .stage-checkmark { opacity: 1; }
-    .stage-card[data-holding="true"] .stage-hold-track { opacity: 1; }
+  /* Mobile Station Tabs */
+  .mobile-station-btn[data-active="true"] {
+    background: rgba(20, 184, 166, 0.16);
+    border-color: rgba(45, 212, 191, 0.65);
+    color: #5eead4;
+  }
+  .mobile-station-btn[data-active="false"] {
+    background: rgba(15, 23, 42, 0.85);
+    border-color: rgba(51, 65, 85, 0.8);
+    color: #94a3b8;
+  }
 
-    /* Skill Chip Pop-in on Arrival at Skill Pitstop */
-    .stage-card[data-kind="skill-pitstop"] .skill-chip {
-        opacity: 0;
-        transform: translateY(6px) scale(0.92);
-        transition: opacity 220ms ease, transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
-        transition-delay: calc(var(--chip-index, 0) * 65ms);
+  /* Collected Skills Tray chip entrance */
+  @keyframes tray-chip-in {
+    0% {
+      opacity: 0;
+      transform: translateY(4px) scale(0.92);
     }
-    .stage-card[data-kind="skill-pitstop"][data-state="active"] .skill-chip,
-    .stage-card[data-kind="skill-pitstop"][data-state="completed"] .skill-chip {
-        opacity: 1;
-        transform: translateY(0) scale(1);
+    100% {
+      opacity: 1;
+      transform: translateY(0) scale(1);
     }
-    .stage-card[data-kind="skill-pitstop"][data-state="upcoming"] .stage-skill-chips {
-        max-height: 0;
-        margin-top: 0;
-        overflow: hidden;
-        opacity: 0;
-    }
-    .stage-card[data-kind="skill-pitstop"][data-state="active"] .stage-skill-chips,
-    .stage-card[data-kind="skill-pitstop"][data-state="completed"] .stage-skill-chips {
-        max-height: 120px;
-        opacity: 1;
-        transition: max-height 240ms ease, opacity 220ms ease;
-    }
+  }
+  .tray-skill-chip {
+    animation: tray-chip-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
 
-    .stage-card[data-placement="below"] .stage-connector {
-        transform: translateX(-50%);
+  /* Glowing Footstep Trail Fade */
+  @keyframes footstep-fade {
+    0% {
+      opacity: 0.9;
+      transform: scale(1);
     }
-    .stage-card[data-placement="above"] .stage-connector {
-        transform: translate(-50%, -100%);
+    100% {
+      opacity: 0;
+      transform: scale(0.45);
     }
+  }
+  .trail-step {
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .trail-step.trail-active {
+    animation: footstep-fade 650ms ease-out forwards;
+  }
 
-    /* Collected Skills Tray chip entrance */
-    @keyframes tray-chip-in {
-        0% { opacity: 0; transform: translateY(5px) scale(0.9); }
-        100% { opacity: 1; transform: translateY(0) scale(1); }
-    }
-    .tray-skill-chip {
-        animation: tray-chip-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
-    }
+  /* Articulated Side-Profile Walk Cycle (SVG-only flip so callout never mirrors) */
+  .journey-avatar-svg {
+    transform-origin: center center;
+    transition: transform 180ms ease;
+    filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.45));
+  }
+  .facing-left .journey-avatar-svg {
+    transform: scaleX(-1);
+  }
+  .char-upper-body {
+    transform-origin: 31px 44px;
+    animation: char-idle-breathe 2.6s ease-in-out infinite;
+  }
+  .char-leg-near,
+  .char-leg-far {
+    transform-origin: 31px 49px;
+  }
+  .char-arm-near,
+  .char-arm-far {
+    transform-origin: 31px 31px;
+  }
+  .char-shadow {
+    transform-origin: 32px 75px;
+  }
 
-    /* Glowing Footstep Trail Fade */
-    @keyframes footstep-fade {
-        0% { opacity: 0.9; transform: scale(1); }
-        100% { opacity: 0; transform: scale(0.45); }
-    }
-    .trail-step {
-        opacity: 0;
-        transform-box: fill-box;
-        transform-origin: center;
-    }
-    .trail-step.trail-active {
-        animation: footstep-fade 650ms ease-out forwards;
-    }
+  @keyframes char-idle-breathe {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-1.5px); }
+  }
+  @keyframes char-stride-bob {
+    0%, 50%, 100% { transform: translateY(0) rotate(2deg); }
+    25%, 75% { transform: translateY(-2.8px) rotate(3deg); }
+  }
+  @keyframes char-leg-swing-a {
+    0%, 100% { transform: rotate(23deg); }
+    50% { transform: rotate(-23deg); }
+  }
+  @keyframes char-leg-swing-b {
+    0%, 100% { transform: rotate(-23deg); }
+    50% { transform: rotate(23deg); }
+  }
+  @keyframes char-arm-swing-a {
+    0%, 100% { transform: rotate(-20deg); }
+    50% { transform: rotate(20deg); }
+  }
+  @keyframes char-arm-swing-b {
+    0%, 100% { transform: rotate(20deg); }
+    50% { transform: rotate(-20deg); }
+  }
+  @keyframes char-shadow-stride {
+    0%, 50%, 100% { transform: scaleX(1); opacity: 0.62; }
+    25%, 75% { transform: scaleX(0.82); opacity: 0.42; }
+  }
 
-    /* Articulated Side-Profile Walk Cycle */
-    .journey-avatar-svg {
-        transform-origin: center center;
-        transition: transform 180ms ease;
-        filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.45));
-    }
-    .facing-left .journey-avatar-svg {
-        transform: scaleX(-1);
-    }
+  .is-moving .char-upper-body {
+    animation: char-stride-bob 0.56s ease-in-out infinite;
+  }
+  .is-moving .char-leg-near {
+    animation: char-leg-swing-a 0.56s ease-in-out infinite;
+  }
+  .is-moving .char-leg-far {
+    animation: char-leg-swing-b 0.56s ease-in-out infinite;
+  }
+  .is-moving .char-arm-near {
+    animation: char-arm-swing-a 0.56s ease-in-out infinite;
+  }
+  .is-moving .char-arm-far {
+    animation: char-arm-swing-b 0.56s ease-in-out infinite;
+  }
+  .is-moving .char-shadow {
+    animation: char-shadow-stride 0.56s ease-in-out infinite;
+  }
 
-    .char-upper-body {
-        transform-origin: 31px 44px;
-        animation: char-idle-breathe 2.6s ease-in-out infinite;
-    }
-    .char-leg-near,
-    .char-leg-far {
-        transform-origin: 31px 49px;
-    }
-    .char-arm-near,
-    .char-arm-far {
-        transform-origin: 31px 31px;
-    }
-    .char-shadow {
-        transform-origin: 32px 75px;
-    }
+  #journey-play-btn:focus-visible,
+  #journey-prev-btn:focus-visible,
+  #journey-next-btn:focus-visible {
+    outline: 2px solid #67e8f9;
+    outline-offset: 3px;
+  }
+  #journey-prev-btn:disabled,
+  #journey-next-btn:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+  #journey-environment {
+    opacity: 0.56;
+  }
 
-    @keyframes char-idle-breathe {
-        0%, 100% { transform: translateY(0); }
-        50% { transform: translateY(-1.5px); }
+  @media (prefers-reduced-motion: reduce) {
+    #desktop-journey-container,
+    .station-landmark,
+    .station-label,
+    .callout-body,
+    .tray-skill-chip,
+    .journey-time-marker,
+    #journey-progress-bar {
+      transition: none !important;
+      animation: none !important;
     }
-    @keyframes char-stride-bob {
-        0%, 50%, 100% { transform: translateY(0) rotate(2deg); }
-        25%, 75% { transform: translateY(-2.8px) rotate(3deg); }
-    }
-    @keyframes char-leg-swing-a {
-        0%, 100% { transform: rotate(23deg); }
-        50% { transform: rotate(-23deg); }
-    }
-    @keyframes char-leg-swing-b {
-        0%, 100% { transform: rotate(-23deg); }
-        50% { transform: rotate(23deg); }
-    }
-    @keyframes char-arm-swing-a {
-        0%, 100% { transform: rotate(-20deg); }
-        50% { transform: rotate(20deg); }
-    }
-    @keyframes char-arm-swing-b {
-        0%, 100% { transform: rotate(20deg); }
-        50% { transform: rotate(-20deg); }
-    }
-    @keyframes char-shadow-stride {
-        0%, 50%, 100% { transform: scaleX(1); opacity: 0.62; }
-        25%, 75% { transform: scaleX(0.82); opacity: 0.42; }
-    }
-
-    .is-moving .char-upper-body {
-        animation: char-stride-bob 0.56s ease-in-out infinite;
-    }
-    .is-moving .char-leg-near {
-        animation: char-leg-swing-a 0.56s ease-in-out infinite;
-    }
-    .is-moving .char-leg-far {
-        animation: char-leg-swing-b 0.56s ease-in-out infinite;
-    }
-    .is-moving .char-arm-near {
-        animation: char-arm-swing-a 0.56s ease-in-out infinite;
-    }
-    .is-moving .char-arm-far {
-        animation: char-arm-swing-b 0.56s ease-in-out infinite;
-    }
+    .char-upper-body,
+    .is-moving .char-upper-body,
+    .is-moving .char-leg-near,
+    .is-moving .char-leg-far,
+    .is-moving .char-arm-near,
+    .is-moving .char-arm-far,
     .is-moving .char-shadow {
-        animation: char-shadow-stride 0.56s ease-in-out infinite;
+      animation: none !important;
     }
-
-    #journey-play-btn:focus-visible,
-    #journey-prev-btn:focus-visible,
-    #journey-next-btn:focus-visible {
-        outline: 2px solid #67e8f9;
-        outline-offset: 3px;
-    }
-    #journey-prev-btn:disabled,
-    #journey-next-btn:disabled {
-        cursor: not-allowed;
-        opacity: 0.45;
-    }
-    #journey-environment {
-        opacity: 0.62;
-    }
-
-    @keyframes milestone-pulse {
-        0%, 100% { opacity: 0.35; transform: scale(0.92); }
-        50% { opacity: 0; transform: scale(1.15); }
-    }
-    @media (prefers-reduced-motion: reduce) {
-        #desktop-journey-container,
-        .stage-card,
-        .stage-details,
-        .skill-chip,
-        .tray-skill-chip,
-        #journey-progress-bar {
-            transition: none !important;
-            animation: none !important;
-        }
-        .stage-card[data-state="active"] .stage-icon::before {
-            animation: none;
-            opacity: 0.45;
-        }
-        .stage-card[data-kind="skill-pitstop"] .skill-chip,
-        .stage-card[data-kind="skill-pitstop"] .stage-skill-chips {
-            opacity: 1 !important;
-            max-height: none !important;
-            transform: none !important;
-        }
-        .char-upper-body,
-        .is-moving .char-upper-body,
-        .is-moving .char-leg-near,
-        .is-moving .char-leg-far,
-        .is-moving .char-arm-near,
-        .is-moving .char-arm-far,
-        .is-moving .char-shadow {
-            animation: none !important;
-        }
-    }
-
-    #journey-time-axis {
-        width: 100%;
-        color: rgba(186, 230, 253, 0.68);
-        font-size: 0.7rem;
-        letter-spacing: 0.04em;
-        z-index: 4;
-    }
-    .journey-road-layer {
-        z-index: 1;
-    }
-    .journey-trail-layer {
-        z-index: 2;
-    }
-    .journey-events-layer {
-        z-index: 5;
-    }
-    .journey-time-axis-line {
-        position: absolute;
-        left: 0;
-        right: 0;
-        top: 1.85rem;
-        height: 1px;
-        background: linear-gradient(to right, transparent, rgba(103, 232, 249, 0.42) 8%, rgba(103, 232, 249, 0.42) 92%, transparent);
-    }
-    .journey-time-marker {
-        position: absolute;
-        top: 0;
-        width: 3.5rem;
-        transform: translateX(-50%);
-        text-align: center;
-        white-space: nowrap;
-    }
-    .journey-time-marker i {
-        display: block;
-        width: 1px;
-        height: 0.65rem;
-        margin: 0.3rem auto 0;
-        background: rgba(103, 232, 249, 0.7);
-    }
-    @media (max-width: 767px) {
-        #journey-time-axis {
-            display: none;
-        }
-    }
+  }
 </style>
 
-<script is:inline define:vars={{ experienceData: journeyEvents, yearData: journeyYears, totalSkillsCount: allUniqueSkills.length }}>
-    window.careerExperienceData = experienceData;
-    window.careerJourneyYears = yearData;
-    window.careerTotalSkillsCount = totalSkillsCount;
-</script>
-
-<script is:inline>
-    document.addEventListener("DOMContentLoaded", () => {
-        const data = window.careerExperienceData || [];
-        const count = data.length;
-        const journeyYears = window.careerJourneyYears || [];
-        const totalSkillsCount = window.careerTotalSkillsCount || 0;
-
-        const container = document.getElementById('desktop-journey-container');
-        const journeyViewport = document.getElementById('journey-viewport');
-        const world = document.getElementById('journey-world');
-        const svgCanvas = document.getElementById('journey-svg-canvas');
-        const trailLayer = document.getElementById('journey-trail-layer');
-        const bgPath = document.getElementById('journey-bg-path');
-        const bgShadow = document.getElementById('journey-bg-shadow');
-        const environment = document.getElementById('journey-environment');
-        const routeBody = document.getElementById('journey-route-body');
-        const routeLane = document.getElementById('journey-route-lane');
-        const innerPath = document.getElementById('journey-inner-path');
-        const activePath = document.getElementById('journey-active-path');
-        const avatar = document.getElementById('journey-avatar');
-        const timeAxis = document.getElementById('journey-time-axis');
-        const timeMarkers = document.querySelectorAll('.journey-time-marker');
-        const scrubberNodes = document.getElementById('journey-scrubber-nodes');
-        const stopCounter = document.getElementById('journey-stop-counter');
-        const activeSummary = document.getElementById('journey-active-summary');
-        const collectedSkillsContainer = document.getElementById('journey-collected-skills');
-        const skillsCountEl = document.getElementById('journey-skills-count');
-        const cards = Array.from(document.querySelectorAll('.stage-card'));
-
-        const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-        let points = [];
-        let pathD = '';
-        let worldWidth = 0;
-        let viewportWidth = 1000;
-        let routeHeight = 640;
-        let routeLength = 0;
-        let milestoneProgress = [];
-
-        // Footstep Trail Pool
-        const TRAIL_POOL_SIZE = 14;
-        const TRAIL_STEP_SPACING_PX = 26;
-        const trailPool = [];
-        let trailPoolCursor = 0;
-        let lastTrailArcLen = -999;
-
-        function initTrailPool() {
-            if (!trailLayer || trailPool.length > 0) return;
-            const ns = 'http://www.w3.org/2000/svg';
-            for (let i = 0; i < TRAIL_POOL_SIZE; i++) {
-                const g = document.createElementNS(ns, 'g');
-                g.setAttribute('class', 'trail-step');
-
-                const halo = document.createElementNS(ns, 'ellipse');
-                halo.setAttribute('cx', '0');
-                halo.setAttribute('cy', '0');
-                halo.setAttribute('rx', '8');
-                halo.setAttribute('ry', '3.5');
-                halo.setAttribute('fill', 'rgba(45, 212, 191, 0.28)');
-
-                const core = document.createElementNS(ns, 'ellipse');
-                core.setAttribute('cx', '0');
-                core.setAttribute('cy', '0');
-                core.setAttribute('rx', '4');
-                core.setAttribute('ry', '1.8');
-                core.setAttribute('fill', 'rgba(165, 243, 252, 0.85)');
-
-                g.appendChild(halo);
-                g.appendChild(core);
-                trailLayer.appendChild(g);
-                trailPool.push(g);
-            }
-        }
-
-        function spawnTrailStep(arcLen) {
-            if (prefersReducedMotion || !activePath || !routeLength || trailPool.length === 0) return;
-            const pt = activePath.getPointAtLength(Math.max(0, Math.min(routeLength, arcLen)));
-            const el = trailPool[trailPoolCursor];
-            trailPoolCursor = (trailPoolCursor + 1) % TRAIL_POOL_SIZE;
-
-            el.setAttribute('transform', `translate(${pt.x.toFixed(1)}, ${(pt.y + 4).toFixed(1)})`);
-            el.classList.remove('trail-active');
-            // Force reflow so pooled SVG step restarts fade cleanly
-            void el.getBoundingClientRect();
-            el.classList.add('trail-active');
-        }
-
-        function clearTrail() {
-            lastTrailArcLen = -999;
-            trailPool.forEach(el => el.classList.remove('trail-active'));
-        }
-
-        function renderEnvironment(layoutPoints, layoutWidth) {
-            if (!environment) return;
-            const structureSpacing = Math.max(300, layoutWidth / Math.max(3, count + 1));
-            let scenery = '';
-            let structureIndex = 0;
-            for (let x = structureSpacing / 2; x < layoutWidth; x += structureSpacing) {
-                const width = 34 + (structureIndex % 3) * 14;
-                const height = 56 + (structureIndex % 4) * 20;
-                const baseY = routeHeight - 96;
-                const topY = baseY - height;
-                scenery += `<g opacity="${0.26 + (structureIndex % 3) * 0.08}"><rect x="${x}" y="${topY}" width="${width}" height="${height}" rx="4" fill="rgba(15, 118, 110, 0.18)" stroke="rgba(103, 232, 249, 0.16)"/><path d="M ${x + width / 2} ${topY - 18} L ${x + width / 2} ${topY} M ${x + width / 2 - 7} ${topY - 10} L ${x + width / 2} ${topY - 18} L ${x + width / 2 + 7} ${topY - 10}" stroke="rgba(103, 232, 249, 0.24)" fill="none"/><rect x="${x + 9}" y="${topY + 14}" width="5" height="5" fill="rgba(103, 232, 249, 0.35)"/><rect x="${x + width - 14}" y="${topY + 14}" width="5" height="5" fill="rgba(103, 232, 249, 0.35)"/><rect x="${x + 9}" y="${topY + 30}" width="5" height="5" fill="rgba(103, 232, 249, 0.35)"/></g>`;
-                structureIndex += 1;
-            }
-            layoutPoints.forEach(point => {
-                scenery += `<circle cx="${point.x}" cy="${point.y}" r="34" fill="none" stroke="rgba(94, 234, 212, 0.28)" stroke-width="2"/><circle cx="${point.x}" cy="${point.y}" r="42" fill="none" stroke="rgba(94, 234, 212, 0.28)" stroke-width="2" stroke-dasharray="2 12"/>`;
-            });
-            environment.innerHTML = scenery;
-        }
-
-        function positionTimeAxis() {
-            if (!activePath || !timeAxis || !journeyYears.length || !routeLength) return;
-            const startYear = Math.min(...journeyYears);
-            const endYear = Math.max(...journeyYears);
-            const yearSpan = endYear - startYear;
-            timeMarkers.forEach(marker => {
-                const year = Number(marker.getAttribute('data-year'));
-                const progress = yearSpan === 0 ? 0 : (year - startYear) / yearSpan;
-                const point = activePath.getPointAtLength(Math.max(0, Math.min(1, progress)) * routeLength);
-                marker.style.left = `${point.x}px`;
-            });
-        }
-
-        function generateCareerLayout(measuredWidth, measuredHeight) {
-            const safeCount = Math.max(1, count);
-            const safeWidth = Math.max(320, measuredWidth || window.innerWidth);
-            const horizontalPadding = Math.min(260, Math.max(140, safeWidth * 0.16));
-            const segmentSpacing = Math.min(520, Math.max(300, safeWidth * (safeCount > 6 ? 0.36 : 0.48)));
-            const generatedHeight = Math.max(620, Math.min(780, measuredHeight || 640));
-            const centerY = generatedHeight * 0.49;
-            const amplitude = Math.min(72, Math.max(54, generatedHeight * 0.115));
-            const generatedPoints = [];
-
-            for (let index = 0; index < safeCount; index += 1) {
-                const progress = safeCount === 1 ? 0 : index / (safeCount - 1);
-                const x = horizontalPadding + index * segmentSpacing;
-                const y = centerY + amplitude * (
-                    Math.sin(progress * Math.PI * 1.35 - 0.35) * 0.72 +
-                    Math.sin(progress * Math.PI * 2.25 + 0.8) * 0.2
-                );
-                generatedPoints.push({ x, y, origIndex: index });
-            }
-
-            let generatedPath = safeCount ? `M ${generatedPoints[0].x} ${generatedPoints[0].y}` : '';
-            for (let index = 1; index < generatedPoints.length; index += 1) {
-                const previous = generatedPoints[index - 1];
-                const current = generatedPoints[index];
-                const handleX = (current.x - previous.x) * 0.44;
-                const bend = Math.sin(index * 1.9 + 0.4) * amplitude * 0.24;
-                generatedPath += ` C ${previous.x + handleX} ${previous.y + bend}, ${current.x - handleX} ${current.y - bend}, ${current.x} ${current.y}`;
-            }
-
-            return {
-                points: generatedPoints,
-                pathD: generatedPath,
-                routeHeight: generatedHeight,
-                viewportWidth: safeWidth,
-                worldWidth: Math.max(safeWidth, horizontalPadding * 2 + (safeCount - 1) * segmentSpacing + horizontalPadding)
-            };
-        }
-
-        function positionMilestoneCards() {
-            const placedCards = [];
-            const minX = 24;
-            const minY = 86;
-            const maxY = routeHeight - 122;
-
-            cards.forEach(card => {
-                const index = parseInt(card.getAttribute('data-index') || '0', 10);
-                const point = points[index];
-                const detailCard = card.querySelector('.stage-details');
-                if (!point || !detailCard) return;
-
-                const cardWidth = detailCard.offsetWidth || 280;
-                const cardHeight = Math.max(92, detailCard.offsetHeight || 110);
-                const preferredOrder = point.y < routeHeight * 0.5 ? ['below', 'above'] : ['above', 'below'];
-                const candidateOffsets = [0, -cardWidth * 0.56, cardWidth * 0.56];
-                let selected = null;
-
-                preferredOrder.forEach((side, sideIndex) => {
-                    candidateOffsets.forEach(offset => {
-                        if (selected) return;
-                        const cardX = Math.max(minX, Math.min(worldWidth - cardWidth - minX, point.x - cardWidth / 2 + offset));
-                        const preferredY = side === 'below' ? point.y + 52 : point.y - cardHeight - 52;
-                        const cardY = Math.max(minY, Math.min(maxY - cardHeight, preferredY));
-                        const box = { x: cardX, y: cardY, width: cardWidth, height: cardHeight };
-                        const overlaps = placedCards.some(previous => (
-                            box.x < previous.x + previous.width + 18 &&
-                            box.x + box.width + 18 > previous.x &&
-                            box.y < previous.y + previous.height + 18 &&
-                            box.y + box.height + 18 > previous.y
-                        ));
-                        if (!overlaps || (sideIndex === preferredOrder.length - 1 && offset === candidateOffsets[candidateOffsets.length - 1])) {
-                            selected = { ...box, side };
-                        }
-                    });
-                });
-
-                if (!selected) selected = { x: minX, y: minY, width: cardWidth, height: cardHeight, side: preferredOrder[0] };
-                placedCards.push(selected);
-
-                const targetX = selected.x + selected.width / 2;
-                const targetY = selected.side === 'below' ? selected.y : selected.y + selected.height;
-                const connectorLength = Math.hypot(targetX - point.x, targetY - point.y);
-                const connectorAngle = Math.atan2(targetX - point.x, targetY - point.y) * 180 / Math.PI;
-                card.setAttribute('data-placement', selected.side);
-                card.style.setProperty('--card-left', `${selected.x - point.x}px`);
-                card.style.setProperty('--card-top', `${selected.y - point.y}px`);
-                card.style.setProperty('--connector-length', `${connectorLength}px`);
-                card.style.setProperty('--connector-angle', `${connectorAngle}deg`);
-            });
-        }
-
-        function renderScrubberNodes() {
-            if (!scrubberNodes) return;
-            scrubberNodes.innerHTML = '';
-            data.forEach((event, idx) => {
-                const pct = (milestoneProgress[idx] ?? 0) * 100;
-                const marker = document.createElement('button');
-                marker.type = 'button';
-                marker.className = 'scrubber-node pointer-events-auto absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-6 flex items-center justify-center rounded-full group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400';
-                marker.style.left = `${pct}%`;
-                marker.dataset.index = String(idx);
-                marker.setAttribute('aria-label', `Jump to ${event.typeLabel}: ${event.title}`);
-                marker.innerHTML = `
-                    <span class="scrubber-dot w-2.5 h-2.5 rounded-full bg-slate-500 border-2 border-slate-950 transition-transform duration-150 group-hover:scale-125"></span>
-                    <span class="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-200 text-[10px] font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity shadow-md">
-                        ${event.typeLabel} · ${event.period}
-                    </span>
-                `;
-                marker.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    window.journeyController?.goTo(idx);
-                });
-                scrubberNodes.appendChild(marker);
-            });
-        }
-
-        let lastRenderedSkillsKey = '';
-        function updateCollectedSkillsTray(upToIndex) {
-            if (!collectedSkillsContainer || !skillsCountEl) return;
-
-            const unlocked = [];
-            const seen = new Set();
-            const newlyUnlocked = new Set();
-
-            for (let i = 0; i <= upToIndex && i < data.length; i++) {
-                const evt = data[i];
-                if (evt && evt.kind === 'skill-pitstop' && Array.isArray(evt.skills)) {
-                    evt.skills.forEach(skill => {
-                        if (!seen.has(skill)) {
-                            seen.add(skill);
-                            unlocked.push(skill);
-                            if (i === upToIndex) {
-                                newlyUnlocked.add(skill);
-                            }
-                        }
-                    });
-                }
-            }
-
-            skillsCountEl.textContent = `${unlocked.length} / ${totalSkillsCount}`;
-            const stateKey = `${unlocked.join('|')}#${Array.from(newlyUnlocked).join('|')}`;
-            if (stateKey === lastRenderedSkillsKey) return;
-            lastRenderedSkillsKey = stateKey;
-
-            if (unlocked.length === 0) {
-                collectedSkillsContainer.innerHTML = '<span class="text-xs text-slate-500 whitespace-nowrap">Reach a skill pitstop to unlock skills along the route</span>';
-                return;
-            }
-
-            collectedSkillsContainer.innerHTML = '';
-            unlocked.forEach((skill, idx) => {
-                const chip = document.createElement('span');
-                const isNew = newlyUnlocked.has(skill);
-                chip.className = isNew
-                    ? 'tray-skill-chip px-2 py-0.5 rounded-md text-[11px] font-semibold whitespace-nowrap shrink-0 bg-emerald-500/20 text-emerald-200 border border-emerald-400/50'
-                    : 'px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 bg-slate-800/90 text-slate-300 border border-slate-700/80';
-                if (isNew) {
-                    chip.style.animationDelay = `${idx * 25}ms`;
-                }
-                chip.textContent = skill;
-                collectedSkillsContainer.appendChild(chip);
-            });
-            collectedSkillsContainer.scrollLeft = collectedSkillsContainer.scrollWidth;
-        }
-
-        function syncCameraToProgress(progress) {
-            if (!world) return;
-            const routePoint = activePath && routeLength ? activePath.getPointAtLength(progress * routeLength) : points[0];
-            const cx = routePoint ? routePoint.x : 0;
-            const halfScreen = viewportWidth / 2;
-            const maxCameraScroll = Math.max(0, worldWidth - viewportWidth);
-            let cameraX = 0;
-            if (cx > halfScreen && cx < (worldWidth - halfScreen)) {
-                cameraX = cx - halfScreen;
-            } else if (cx >= (worldWidth - halfScreen)) {
-                cameraX = maxCameraScroll;
-            }
-            world.style.transform = `translate3d(-${cameraX}px, 0, 0)`;
-        }
-
-        function applyCareerLayout(measuredWidth, measuredHeight) {
-            const layout = generateCareerLayout(measuredWidth, measuredHeight);
-            points = layout.points;
-            pathD = layout.pathD;
-            routeHeight = layout.routeHeight;
-            viewportWidth = layout.viewportWidth;
-            worldWidth = layout.worldWidth;
-
-            if (world) world.style.width = `${worldWidth}px`;
-            [svgCanvas, environment, trailLayer].forEach(layer => {
-                if (layer) {
-                    layer.setAttribute('width', String(worldWidth));
-                    layer.setAttribute('height', String(routeHeight));
-                    layer.setAttribute('viewBox', `0 0 ${worldWidth} ${routeHeight}`);
-                }
-            });
-
-            initTrailPool();
-            renderEnvironment(points, worldWidth);
-
-            [bgPath, bgShadow, routeBody, routeLane, innerPath, activePath].forEach(route => {
-                if (route) route.setAttribute('d', pathD);
-            });
-
-            if (activePath) {
-                routeLength = activePath.getTotalLength();
-                activePath.style.strokeDasharray = String(routeLength);
-                activePath.style.strokeDashoffset = String(routeLength * (1 - currentProgress));
-                milestoneProgress = points.map(point => {
-                    let lower = 0;
-                    let upper = routeLength;
-                    for (let iteration = 0; iteration < 18; iteration += 1) {
-                        const middle = (lower + upper) / 2;
-                        if (activePath.getPointAtLength(middle).x < point.x) lower = middle;
-                        else upper = middle;
-                    }
-                    return routeLength ? ((lower + upper) / 2) / routeLength : 0;
-                });
-            }
-            positionTimeAxis();
-            renderScrubberNodes();
-
-            if (avatar) avatar.style.offsetPath = `path('${pathD}')`;
-            cards.forEach(card => {
-                const point = points[parseInt(card.getAttribute('data-index') || '0', 10)];
-                if (!point) return;
-                card.style.left = `${point.x}px`;
-                card.style.top = `${point.y}px`;
-                card.style.opacity = '1';
-            });
-            positionMilestoneCards();
-            syncCameraToProgress(currentProgress);
-        }
-
-        // Auto-play Step-and-Hold Logic with Arc-Length Proportional Speed
-        let viewMode = 'timeline';
-        let journeyInitialized = false;
-        let activeIndex = 0;
-        let playbackState = 'stopped';
-        let animationFrame = null;
-        let holdRaf = null;
-        let holdTotalDuration = 0;
-        let holdRemaining = 0;
-        let holdPausedByHover = false;
-        let destinationIndex = null;
-        let currentProgress = 0;
-
-        const WALK_SPEED_PX_PER_SEC = 235;
-        const INITIAL_HOLD_DURATION = prefersReducedMotion ? 0 : 1800;
-        const HOLD_DURATION = prefersReducedMotion ? 9999999 : 3600;
-
-        applyCareerLayout(journeyViewport?.clientWidth || window.innerWidth, journeyViewport?.clientHeight || 640);
-
-        const totalNodes = points.length;
-
-        function updateMilestoneStates() {
-            const isCurrentlyHolding = playbackState === 'holding';
-            cards.forEach(card => {
-                const idx = parseInt(card.getAttribute('data-index') || '0', 10);
-                const pointIndex = points.findIndex(p => p.origIndex === idx);
-                const holdFill = card.querySelector('.stage-hold-fill');
-
-                if (pointIndex < activeIndex) {
-                    card.setAttribute('data-state', 'completed');
-                    card.setAttribute('data-holding', 'false');
-                    card.removeAttribute('aria-current');
-                    card.setAttribute('aria-pressed', 'false');
-                } else if (pointIndex === activeIndex) {
-                    card.setAttribute('data-state', 'active');
-                    card.setAttribute('data-holding', isCurrentlyHolding && activeIndex < totalNodes - 1 ? 'true' : 'false');
-                    card.setAttribute('aria-current', 'step');
-                    card.setAttribute('aria-pressed', 'true');
-                } else {
-                    card.setAttribute('data-state', 'upcoming');
-                    card.setAttribute('data-holding', 'false');
-                    card.removeAttribute('aria-current');
-                    card.setAttribute('aria-pressed', 'false');
-                }
-
-                if (holdFill && card.getAttribute('data-holding') !== 'true') {
-                    holdFill.style.transform = 'scaleX(0)';
-                }
-            });
-
-            // Update scrubber pitstop markers
-            const scrubberBtns = scrubberNodes ? scrubberNodes.querySelectorAll('.scrubber-node') : [];
-            scrubberBtns.forEach(nodeBtn => {
-                const idx = parseInt(nodeBtn.dataset.index || '0', 10);
-                const dot = nodeBtn.querySelector('.scrubber-dot');
-                if (!dot) return;
-                if (idx === activeIndex) {
-                    dot.className = 'scrubber-dot w-3 h-3 rounded-full bg-cyan-400 border-2 border-slate-950 transition-transform duration-150 scale-110';
-                } else if (idx < activeIndex) {
-                    dot.className = 'scrubber-dot w-2.5 h-2.5 rounded-full bg-brand-500 border-2 border-slate-950 transition-transform duration-150 group-hover:scale-125';
-                } else {
-                    dot.className = 'scrubber-dot w-2.5 h-2.5 rounded-full bg-slate-500 border-2 border-slate-950 transition-transform duration-150 group-hover:scale-125';
-                }
-            });
-
-            const currentEvent = data[activeIndex];
-            if (stopCounter) stopCounter.textContent = `Pitstop ${activeIndex + 1} / ${totalNodes}`;
-            if (activeSummary && currentEvent) {
-                activeSummary.textContent = `${currentEvent.typeLabel} · ${currentEvent.title}`;
-            }
-
-            updateCollectedSkillsTray(activeIndex);
-            requestAnimationFrame(() => positionMilestoneCards());
-        }
-
-        function setPlaybackState(nextState) {
-            playbackState = nextState;
-            updatePlayBtnUI();
-        }
-
-        function stopHoldLoop() {
-            if (holdRaf !== null) {
-                cancelAnimationFrame(holdRaf);
-                holdRaf = null;
-            }
-        }
-
-        function initializeJourney() {
-            stopHoldLoop();
-            cancelAnimationFrame(animationFrame);
-            clearTrail();
-            if (avatar) {
-                avatar.classList.remove('is-moving', 'facing-left');
-            }
-            holdRemaining = 0;
-            holdTotalDuration = 0;
-            destinationIndex = null;
-            activeIndex = 0;
-            currentProgress = milestoneProgress[0] ?? 0;
-            journeyInitialized = true;
-            lastRenderedSkillsKey = '';
-            setPlaybackState('stopped');
-            updateMilestoneStates();
-            if (avatar) avatar.style.offsetDistance = `${currentProgress * 100}%`;
-            if (activePath) activePath.style.strokeDashoffset = `${routeLength * (1 - currentProgress)}`;
-            const progressBar = document.getElementById('journey-progress-bar');
-            if (progressBar) progressBar.style.width = `${currentProgress * 100}%`;
-            syncCameraToProgress(currentProgress);
-        }
-
-        function beginMilestoneHold(customDuration) {
-            stopHoldLoop();
-            const baseDuration = customDuration ?? HOLD_DURATION;
-            holdTotalDuration = baseDuration;
-            holdRemaining = holdRemaining > 0 ? holdRemaining : baseDuration;
-            setPlaybackState('holding');
-            updateMilestoneStates();
-
-            let lastTick = performance.now();
-            function tickHold(now) {
-                if (playbackState !== 'holding') return;
-                const dt = now - lastTick;
-                lastTick = now;
-
-                if (!holdPausedByHover) {
-                    holdRemaining = Math.max(0, holdRemaining - dt);
-                }
-                const elapsedFraction = holdTotalDuration > 0
-                    ? Math.min(1, Math.max(0, 1 - holdRemaining / holdTotalDuration))
-                    : 1;
-                const activeCard = cards[activeIndex];
-                const holdFill = activeCard ? activeCard.querySelector('.stage-hold-fill') : null;
-                if (holdFill) {
-                    holdFill.style.transform = `scaleX(${elapsedFraction})`;
-                }
-
-                if (holdRemaining <= 0) {
-                    holdRemaining = 0;
-                    holdTotalDuration = 0;
-                    if (activeIndex < totalNodes - 1) {
-                        setPlaybackState('playing');
-                        updateMilestoneStates();
-                        animateToNode(activeIndex + 1);
-                    } else {
-                        setPlaybackState('completed');
-                        updateMilestoneStates();
-                    }
-                    return;
-                }
-                holdRaf = requestAnimationFrame(tickHold);
-            }
-            holdRaf = requestAnimationFrame(tickHold);
-        }
-
-        function animateToNode(targetIndex) {
-            stopHoldLoop();
-            cancelAnimationFrame(animationFrame);
-
-            const clampedIndex = Math.max(0, Math.min(totalNodes - 1, targetIndex));
-            const startProgress = currentProgress;
-            const targetProgress = milestoneProgress[clampedIndex] ?? 0;
-            const arcDistance = Math.abs(targetProgress - startProgress) * (routeLength || 600);
-            const moveDuration = prefersReducedMotion
-                ? 0
-                : Math.max(950, Math.min(3400, (arcDistance / WALK_SPEED_PX_PER_SEC) * 1000));
-            const startTime = performance.now();
-            const isBackward = targetProgress < startProgress - 0.001;
-
-            lastTrailArcLen = startProgress * routeLength;
-
-            if (avatar) {
-                avatar.classList.add('is-moving');
-                if (isBackward) avatar.classList.add('facing-left');
-                else avatar.classList.remove('facing-left');
-            }
-
-            function step(currentTime) {
-                const elapsed = currentTime - startTime;
-                let t = moveDuration === 0 ? 1 : elapsed / moveDuration;
-                if (t > 1) t = 1;
-
-                // Smooth cubic ease-in-out for gentle departure and stop settling
-                const easeCubic = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-                currentProgress = startProgress + (targetProgress - startProgress) * easeCubic;
-
-                if (avatar) avatar.style.offsetDistance = `${currentProgress * 100}%`;
-                if (activePath) activePath.style.strokeDashoffset = `${routeLength * (1 - currentProgress)}`;
-
-                const currentArcLen = currentProgress * routeLength;
-                if (Math.abs(currentArcLen - lastTrailArcLen) >= TRAIL_STEP_SPACING_PX) {
-                    lastTrailArcLen = currentArcLen;
-                    spawnTrailStep(currentArcLen);
-                }
-
-                const progressBar = document.getElementById('journey-progress-bar');
-                if (progressBar) progressBar.style.width = `${currentProgress * 100}%`;
-
-                syncCameraToProgress(currentProgress);
-
-                if (t < 1) {
-                    animationFrame = requestAnimationFrame(step);
-                } else {
-                    activeIndex = clampedIndex;
-                    if (avatar) {
-                        avatar.classList.remove('is-moving', 'facing-left');
-                    }
-                    destinationIndex = null;
-
-                    if (playbackState === 'playing' || playbackState === 'traveling') {
-                        if (activeIndex < totalNodes - 1) {
-                            beginMilestoneHold();
-                        } else {
-                            setPlaybackState('completed');
-                            updateMilestoneStates();
-                        }
-                    } else {
-                        updateMilestoneStates();
-                    }
-                }
-            }
-            animationFrame = requestAnimationFrame(step);
-        }
-
-        window.journeyController = {
-            play: () => {
-                if (!journeyInitialized) return;
-                if (playbackState === 'completed' || (activeIndex >= totalNodes - 1 && totalNodes > 1)) {
-                    initializeJourney();
-                    if (totalNodes > 1) {
-                        beginMilestoneHold(INITIAL_HOLD_DURATION);
-                    } else {
-                        setPlaybackState('completed');
-                        updateMilestoneStates();
-                    }
-                    return;
-                }
-                if (playbackState === 'playing' || playbackState === 'holding' || playbackState === 'traveling') {
-                    return;
-                }
-                if (playbackState === 'paused-hold') {
-                    beginMilestoneHold();
-                    return;
-                }
-                if (playbackState === 'paused-travel') {
-                    setPlaybackState('playing');
-                    animateToNode(destinationIndex ?? activeIndex + 1);
-                    return;
-                }
-                if (playbackState === 'stopped') {
-                    if (totalNodes > 1) {
-                        beginMilestoneHold(INITIAL_HOLD_DURATION);
-                    } else {
-                        setPlaybackState('completed');
-                        updateMilestoneStates();
-                    }
-                }
-            },
-            pause: () => {
-                if (playbackState === 'holding') {
-                    stopHoldLoop();
-                    setPlaybackState('paused-hold');
-                    updateMilestoneStates();
-                } else if (playbackState === 'playing' || playbackState === 'traveling') {
-                    stopHoldLoop();
-                    cancelAnimationFrame(animationFrame);
-                    if (avatar) avatar.classList.remove('is-moving');
-                    setPlaybackState('paused-travel');
-                }
-            },
-            goTo: (index) => {
-                if (index < 0 || index >= totalNodes) return;
-                stopHoldLoop();
-                cancelAnimationFrame(animationFrame);
-                holdRemaining = 0;
-                holdTotalDuration = 0;
-                destinationIndex = index;
-                setPlaybackState('traveling');
-                updateMilestoneStates();
-                animateToNode(index);
-            },
-            togglePlay: () => {
-                if (playbackState === 'playing' || playbackState === 'holding' || playbackState === 'traveling') {
-                    window.journeyController.pause();
-                } else {
-                    window.journeyController.play();
-                }
-            },
-            next: () => {
-                window.journeyController.goTo(activeIndex + 1);
-            },
-            prev: () => {
-                window.journeyController.goTo(activeIndex - 1);
-            }
-        };
-
-        function updatePlayBtnUI() {
-            const btnText = document.getElementById('journey-play-text');
-            const btnIcon = document.getElementById('journey-play-icon');
-            const playButton = document.getElementById('journey-play-btn');
-            const previousButton = document.getElementById('journey-prev-btn');
-            const nextButton = document.getElementById('journey-next-btn');
-            if (previousButton) previousButton.disabled = activeIndex <= 0;
-            if (nextButton) nextButton.disabled = activeIndex >= totalNodes - 1;
-            if (btnText && btnIcon) {
-                if (playbackState === 'playing' || playbackState === 'holding' || playbackState === 'traveling') {
-                    btnText.textContent = "Pause Journey";
-                    btnIcon.className = "ph-fill ph-pause";
-                    playButton?.removeAttribute('disabled');
-                    playButton?.setAttribute('aria-label', 'Pause Journey');
-                } else if (playbackState === 'paused-travel' || playbackState === 'paused-hold') {
-                    btnText.textContent = "Resume Journey";
-                    btnIcon.className = "ph-fill ph-play";
-                    playButton?.removeAttribute('disabled');
-                    playButton?.setAttribute('aria-label', 'Resume Journey');
-                } else if (playbackState === 'completed') {
-                    btnText.textContent = "Replay Journey";
-                    btnIcon.className = "ph-bold ph-arrow-counter-clockwise";
-                    playButton?.removeAttribute('disabled');
-                    playButton?.setAttribute('aria-label', 'Replay Journey');
-                } else {
-                    btnText.textContent = "Start Journey";
-                    btnIcon.className = "ph-fill ph-play";
-                    playButton?.removeAttribute('disabled');
-                    playButton?.setAttribute('aria-label', 'Start Journey');
-                }
-            }
-        }
-
-        // Attach manual control listeners
-        const playBtn = document.getElementById('journey-play-btn');
-        if (playBtn) playBtn.addEventListener('click', () => window.journeyController.togglePlay());
-
-        const prevBtn = document.getElementById('journey-prev-btn');
-        if (prevBtn) prevBtn.addEventListener('click', () => window.journeyController.prev());
-
-        const nextBtn = document.getElementById('journey-next-btn');
-        if (nextBtn) nextBtn.addEventListener('click', () => window.journeyController.next());
-
-        // Attach click and hover listeners to pitstop cards
-        cards.forEach(card => {
-            const idx = parseInt(card.getAttribute('data-index') || '0', 10);
-            card.addEventListener('click', () => {
-                const pointIndex = points.findIndex(p => p.origIndex === idx);
-                if (pointIndex !== -1 && pointIndex !== activeIndex) {
-                    window.journeyController.goTo(pointIndex);
-                }
-            });
-            card.addEventListener('mouseenter', () => {
-                if (idx === activeIndex) holdPausedByHover = true;
-            });
-            card.addEventListener('mouseleave', () => {
-                holdPausedByHover = false;
-            });
-        });
-
-        // Keyboard navigation inside Interactive Career Journey
-        if (container) {
-            container.addEventListener('keydown', (e) => {
-                if (e.key === 'ArrowRight') {
-                    e.preventDefault();
-                    window.journeyController.next();
-                } else if (e.key === 'ArrowLeft') {
-                    e.preventDefault();
-                    window.journeyController.prev();
-                } else if (e.key === ' ') {
-                    e.preventDefault();
-                    window.journeyController.togglePlay();
-                }
-            });
-        }
-
-        // Scrubber click interaction
-        const scrubberBg = document.getElementById('journey-scrubber-bg');
-        if (scrubberBg) {
-            scrubberBg.addEventListener('click', (e) => {
-                const rect = scrubberBg.getBoundingClientRect();
-                const clickX = e.clientX - rect.left;
-                const percentage = clickX / rect.width;
-                let closestIndex = 0;
-                let minDiff = Infinity;
-                for (let i = 0; i < totalNodes; i++) {
-                    const nodePercentage = milestoneProgress[i] ?? 0;
-                    const diff = Math.abs(nodePercentage - percentage);
-                    if (diff < minDiff) {
-                        minDiff = diff;
-                        closestIndex = i;
-                    }
-                }
-                window.journeyController.goTo(closestIndex);
-            });
-        }
-
-        const resizeObserver = new ResizeObserver(entries => {
-            const rect = entries[0]?.contentRect;
-            if (!rect || rect.width <= 0) return;
-            applyCareerLayout(rect.width, rect.height);
-            if (avatar) avatar.style.offsetDistance = `${currentProgress * 100}%`;
-            updateMilestoneStates();
-        });
-        if (journeyViewport) resizeObserver.observe(journeyViewport);
-
-        // View Timeline toggle
-        const toggleBtn = document.getElementById('toggle-timeline-btn');
-        const desktopView = document.getElementById('desktop-journey-container');
-        const mobileView = document.getElementById('mobile-timeline-wrapper');
-
-        if (toggleBtn && desktopView && mobileView) {
-            toggleBtn.addEventListener('click', () => {
-                if (viewMode === 'interactive') {
-                    viewMode = 'timeline';
-                    desktopView.classList.add('hidden');
-                    mobileView.classList.remove('hidden');
-                    toggleBtn.setAttribute('aria-expanded', 'false');
-                    toggleBtn.innerHTML = '<i class="ph-fill ph-play-circle text-lg" aria-hidden="true"></i><span>View Interactive Journey</span>';
-                    toggleBtn.className = "min-h-[42px] px-5 py-2.5 bg-gradient-to-r from-brand-500 to-cyan-500 text-white rounded-xl text-sm font-bold hover:shadow-lg hover:shadow-brand-500/30 transition-all hover:-translate-y-0.5 flex items-center gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950";
-                    window.journeyController.pause();
-                } else {
-                    viewMode = 'interactive';
-                    desktopView.classList.remove('hidden');
-                    mobileView.classList.add('hidden');
-                    toggleBtn.setAttribute('aria-expanded', 'true');
-                    toggleBtn.innerHTML = '<i class="ph-bold ph-list-dashes text-lg" aria-hidden="true"></i><span>View Timeline</span>';
-                    toggleBtn.className = "min-h-[42px] px-5 py-2.5 bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-xl text-sm font-bold hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950";
-
-                    requestAnimationFrame(() => {
-                        applyCareerLayout(
-                            journeyViewport?.clientWidth || window.innerWidth,
-                            journeyViewport?.clientHeight || 640
-                        );
-                        initializeJourney();
-                        window.journeyController.play();
-                    });
-                }
-            });
-        }
-
-        // IntersectionObserver to pause auto-play when off-screen
-        if (container) {
-            const observer = new IntersectionObserver((entries) => {
-                entries.forEach(entry => {
-                    if (!entry.isIntersecting && (playbackState === 'playing' || playbackState === 'holding' || playbackState === 'traveling')) {
-                        window.journeyController.pause();
-                    }
-                });
-            }, { threshold: 0.1 });
-            observer.observe(container);
-        }
+<script>
+  import {
+    clamp,
+    computeRoadGeometry,
+    computeYearTickPlacements,
+    evaluateWalkSnapshot,
+    getBeatTargetProgress,
+    locateSegmentForProgress,
+    type CareerBeat,
+    type CareerJourneyModel,
+    type CareerLayoutGeometry,
+    type RoadPoint,
+  } from '../lib/careerTimeline';
+
+  type PlaybackState =
+    | 'idle'
+    | 'station-intro'
+    | 'walking'
+    | 'station-dwell'
+    | 'seeking'
+    | 'paused'
+    | 'completed';
+
+  function initCareerJourney(): void {
+    const dataScript = document.getElementById('career-journey-data');
+    if (!dataScript?.textContent) return;
+
+    const model: CareerJourneyModel = JSON.parse(dataScript.textContent);
+    if (!model.stations.length || !model.orderedBeats.length) return;
+
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // Cached DOM references (never queried inside rAF)
+    const toggleBtn = document.getElementById('toggle-timeline-btn') as HTMLButtonElement | null;
+    const timelineWrapper = document.getElementById('mobile-timeline-wrapper');
+    const interactiveWrapper = document.getElementById('journey-interactive-wrapper');
+    const desktopContainer = document.getElementById('desktop-journey-container');
+    const journeyViewport = document.getElementById('journey-viewport');
+    const world = document.getElementById('journey-world') as HTMLElement | null;
+    const svgCanvas = document.getElementById('journey-svg-canvas') as SVGSVGElement | null;
+    const environmentSvg = document.getElementById('journey-environment') as SVGSVGElement | null;
+    const trailLayer = document.getElementById('journey-trail-layer') as SVGSVGElement | null;
+
+    const bgPath = document.getElementById('journey-bg-path') as SVGPathElement | null;
+    const bgShadow = document.getElementById('journey-bg-shadow') as SVGPathElement | null;
+    const routeBody = document.getElementById('journey-route-body') as SVGPathElement | null;
+    const routeLane = document.getElementById('journey-route-lane') as SVGPathElement | null;
+    const innerPath = document.getElementById('journey-inner-path') as SVGPathElement | null;
+    const activePath = document.getElementById('journey-active-path') as SVGPathElement | null;
+
+    const avatar = document.getElementById('journey-avatar') as HTMLElement | null;
+    const overheadCallout = document.getElementById('journey-overhead-callout') as HTMLElement | null;
+    const calloutBody = document.getElementById('journey-callout-body') as HTMLElement | null;
+    const calloutCompany = document.getElementById('journey-callout-company');
+    const calloutBadge = document.getElementById('journey-callout-badge');
+    const calloutText = document.getElementById('journey-callout-text');
+    const calloutHoverHint = document.getElementById('journey-callout-hover-hint');
+    const calloutProgressFill = document.getElementById('journey-callout-progress-fill') as HTMLElement | null;
+    const calloutPresentFooter = document.getElementById('journey-callout-present-footer');
+    const calloutReplayBtn = document.getElementById('journey-callout-replay-btn') as HTMLButtonElement | null;
+
+    const beatCounterEl = document.getElementById('journey-beat-counter');
+    const activeSummaryEl = document.getElementById('journey-active-summary');
+    const playBtn = document.getElementById('journey-play-btn') as HTMLButtonElement | null;
+    const playIcon = document.getElementById('journey-play-icon');
+    const playText = document.getElementById('journey-play-text');
+    const prevBtn = document.getElementById('journey-prev-btn') as HTMLButtonElement | null;
+    const nextBtn = document.getElementById('journey-next-btn') as HTMLButtonElement | null;
+
+    const liveDatePill = document.getElementById('journey-live-date-pill') as HTMLElement | null;
+    const liveDateText = document.getElementById('journey-live-date-text');
+    const collectedSkillsContainer = document.getElementById('journey-collected-skills');
+    const skillsCountEl = document.getElementById('journey-skills-count');
+    const scrubberBg = document.getElementById('journey-scrubber-bg');
+    const progressBar = document.getElementById('journey-progress-bar') as HTMLElement | null;
+    const scrubberNodes = document.getElementById('journey-scrubber-nodes');
+
+    const stationButtons = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.station-landmark')
+    );
+    const timeMarkers = Array.from(
+      document.querySelectorAll<HTMLElement>('.journey-time-marker')
+    );
+    const timeMarkerByYear = new Map<number, HTMLElement>();
+    timeMarkers.forEach((marker) => {
+      const year = Number(marker.getAttribute('data-year'));
+      if (Number.isFinite(year)) timeMarkerByYear.set(year, marker);
     });
+
+    // Mobile touch-stepper DOM references
+    const mobileCard = document.getElementById('mobile-journey-card');
+    const mobileStepCounter = document.getElementById('mobile-journey-step-counter');
+    const mobileDateEl = document.getElementById('mobile-journey-date');
+    const mobileCompanyEl = document.getElementById('mobile-journey-company');
+    const mobileBadgeEl = document.getElementById('mobile-journey-badge');
+    const mobileTextEl = document.getElementById('mobile-journey-text');
+    const mobileProgressFill = document.getElementById('mobile-journey-progress-fill') as HTMLElement | null;
+    const mobilePresentFooter = document.getElementById('mobile-journey-present-footer');
+    const mobileReplayBtn = document.getElementById('mobile-journey-replay-btn') as HTMLButtonElement | null;
+    const mobilePrevBtn = document.getElementById('mobile-journey-prev-btn') as HTMLButtonElement | null;
+    const mobileNextBtn = document.getElementById('mobile-journey-next-btn') as HTMLButtonElement | null;
+    const mobilePlayBtn = document.getElementById('mobile-journey-play-btn') as HTMLButtonElement | null;
+    const mobilePlayIcon = document.getElementById('mobile-journey-play-icon');
+    const mobilePlayText = document.getElementById('mobile-journey-play-text');
+    const mobileSkillsCountEl = document.getElementById('mobile-journey-skills-count');
+    const mobileSkillsContainer = document.getElementById('mobile-journey-collected-skills');
+    const mobileStationButtons = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.mobile-station-btn')
+    );
+
+    // Geometry & Cached Layout Metrics
+    let layout: CareerLayoutGeometry = computeRoadGeometry(model, 1000, 640);
+    let routeLength = 0;
+    let stationProgress: number[] = model.stations.map((_, idx) =>
+      model.stations.length <= 1 ? 0 : idx / (model.stations.length - 1)
+    );
+    let cachedCalloutHalfWidth = 188;
+    let scrubberDots: HTMLElement[] = [];
+
+    // Continuous Walk State Machine
+    const STATION_INTRO_MS = 1200;
+    const STATION_DWELL_MS = 1600;
+    const MOBILE_AUTO_MS = 4200;
+    const TRAIL_POOL_SIZE = 14;
+    const TRAIL_STEP_SPACING_PX = 28;
+
+    let viewMode: 'timeline' | 'interactive' = 'timeline';
+    let playbackState: PlaybackState = 'idle';
+    let currentProgress = 0;
+    let activeBeatIndex = 0;
+    let hoverPaused = false;
+    let resumeAfterSeek = false;
+    let dwellRemainingMs = 0;
+
+    let seekStartProgress = 0;
+    let seekTargetProgress = 0;
+    let seekDurationMs = 0;
+    let seekStartTime = 0;
+
+    let mainRafId: number | null = null;
+    let lastFrameTime = 0;
+    let calloutSwapTimer: number | null = null;
+    let mobileAutoInterval: number | null = null;
+
+    // Dirty-checking caches so rAF never thrashes DOM
+    let lastBeatId = '';
+    let lastFormattedDate = '';
+    let lastActiveYear = -1;
+    let lastActiveStationIdx = -1;
+    let lastSkillsKey = '';
+    let lastMobileSkillsKey = '';
+
+    // Footstep Trail Pool
+    const trailPool: SVGGElement[] = [];
+    let trailPoolCursor = 0;
+    let lastTrailArcLen = -999;
+
+    function isDesktopViewport(): boolean {
+      return window.matchMedia('(min-width: 768px)').matches;
+    }
+
+    function initTrailPool(): void {
+      if (!trailLayer || trailPool.length > 0) return;
+      const ns = 'http://www.w3.org/2000/svg';
+      for (let i = 0; i < TRAIL_POOL_SIZE; i++) {
+        const g = document.createElementNS(ns, 'g');
+        g.setAttribute('class', 'trail-step');
+
+        const halo = document.createElementNS(ns, 'ellipse');
+        halo.setAttribute('cx', '0');
+        halo.setAttribute('cy', '0');
+        halo.setAttribute('rx', '8');
+        halo.setAttribute('ry', '3.5');
+        halo.setAttribute('fill', 'rgba(45, 212, 191, 0.28)');
+
+        const core = document.createElementNS(ns, 'ellipse');
+        core.setAttribute('cx', '0');
+        core.setAttribute('cy', '0');
+        core.setAttribute('rx', '4');
+        core.setAttribute('ry', '1.8');
+        core.setAttribute('fill', 'rgba(165, 243, 252, 0.85)');
+
+        g.appendChild(halo);
+        g.appendChild(core);
+        trailLayer.appendChild(g);
+        trailPool.push(g);
+      }
+    }
+
+    function spawnTrailStep(arcLen: number): void {
+      if (prefersReducedMotion || !activePath || !routeLength || trailPool.length === 0) return;
+      const pt = activePath.getPointAtLength(clamp(arcLen, 0, routeLength));
+      const el = trailPool[trailPoolCursor];
+      trailPoolCursor = (trailPoolCursor + 1) % TRAIL_POOL_SIZE;
+
+      el.setAttribute('transform', `translate(${pt.x.toFixed(1)}, ${(pt.y + 4).toFixed(1)})`);
+      el.classList.remove('trail-active');
+      void el.getBoundingClientRect();
+      el.classList.add('trail-active');
+    }
+
+    function clearTrail(): void {
+      lastTrailArcLen = -999;
+      trailPool.forEach((el) => el.classList.remove('trail-active'));
+    }
+
+    function renderEnvironment(points: RoadPoint[], worldWidth: number, routeHeight: number): void {
+      if (!environmentSvg) return;
+      const structureSpacing = Math.max(260, Math.round(worldWidth / Math.max(6, points.length * 3)));
+      let scenery = '';
+      let idx = 0;
+      const horizonY = Math.round(routeHeight * 0.58 + 26);
+
+      for (let x = structureSpacing * 0.45; x < worldWidth - 60; x += structureSpacing) {
+        const w = 32 + (idx % 3) * 14;
+        const h = 48 + (idx % 4) * 18;
+        const topY = horizonY - h;
+        scenery += `<g opacity="${(0.2 + (idx % 3) * 0.06).toFixed(2)}"><rect x="${Math.round(x)}" y="${topY}" width="${w}" height="${h}" rx="4" fill="rgba(15, 118, 110, 0.16)" stroke="rgba(103, 232, 249, 0.14)"/><rect x="${Math.round(x) + 8}" y="${topY + 12}" width="4" height="4" fill="rgba(103, 232, 249, 0.28)"/><rect x="${Math.round(x) + w - 12}" y="${topY + 12}" width="4" height="4" fill="rgba(103, 232, 249, 0.28)"/><rect x="${Math.round(x) + 8}" y="${topY + 26}" width="4" height="4" fill="rgba(103, 232, 249, 0.24)"/></g>`;
+        idx += 1;
+      }
+
+      points.forEach((pt) => {
+        scenery += `<circle cx="${pt.x}" cy="${pt.y}" r="28" fill="none" stroke="rgba(94, 234, 212, 0.24)" stroke-width="1.5"/><circle cx="${pt.x}" cy="${pt.y}" r="36" fill="none" stroke="rgba(94, 234, 212, 0.2)" stroke-width="1.5" stroke-dasharray="2 10"/>`;
+      });
+
+      environmentSvg.innerHTML = scenery;
+    }
+
+    function renderScrubberStationNodes(): void {
+      if (!scrubberNodes) return;
+      scrubberNodes.innerHTML = '';
+      scrubberDots = [];
+
+      model.stations.forEach((station, idx) => {
+        const pct = (stationProgress[idx] ?? 0) * 100;
+        const marker = document.createElement('button');
+        marker.type = 'button';
+        marker.className =
+          'pointer-events-auto absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-6 h-6 flex items-center justify-center rounded-full group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400';
+        marker.style.left = `${pct}%`;
+        marker.setAttribute(
+          'aria-label',
+          station.isPresent ? 'Jump to Present' : `Jump to ${station.company} (${station.period})`
+        );
+
+        const dot = document.createElement('span');
+        dot.className =
+          'w-2.5 h-2.5 rounded-full bg-slate-500 border-2 border-slate-950 transition-transform duration-150 group-hover:scale-125';
+
+        const tooltip = document.createElement('span');
+        tooltip.className =
+          'pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-200 text-[10px] font-semibold whitespace-nowrap opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity shadow-md';
+        tooltip.textContent = station.isPresent
+          ? 'Present'
+          : `${station.company} · ${station.startDateLabel}`;
+
+        marker.appendChild(dot);
+        marker.appendChild(tooltip);
+        marker.addEventListener('click', (e) => {
+          e.stopPropagation();
+          seekToProgress(stationProgress[idx] ?? 0);
+        });
+
+        scrubberNodes.appendChild(marker);
+        scrubberDots.push(dot);
+      });
+    }
+
+    function positionYearTicks(): void {
+      if (!activePath || !routeLength) return;
+      const placements = computeYearTickPlacements(
+        model,
+        stationProgress,
+        (progress) => activePath.getPointAtLength(clamp(progress, 0, 1) * routeLength).x,
+        38
+      );
+
+      placements.forEach((tick) => {
+        const markerEl = timeMarkerByYear.get(tick.year);
+        if (!markerEl) return;
+        markerEl.style.left = `${tick.x.toFixed(1)}px`;
+        markerEl.setAttribute('data-visible-label', tick.visibleLabel ? 'true' : 'false');
+      });
+    }
+
+    function applyCareerLayout(measuredWidth: number, measuredHeight: number): void {
+      layout = computeRoadGeometry(model, measuredWidth, measuredHeight);
+
+      if (world) world.style.width = `${layout.worldWidth}px`;
+      [svgCanvas, environmentSvg, trailLayer].forEach((svg) => {
+        if (!svg) return;
+        svg.setAttribute('width', String(layout.worldWidth));
+        svg.setAttribute('height', String(layout.routeHeight));
+        svg.setAttribute('viewBox', `0 0 ${layout.worldWidth} ${layout.routeHeight}`);
+      });
+
+      initTrailPool();
+      renderEnvironment(layout.points, layout.worldWidth, layout.routeHeight);
+
+      [bgPath, bgShadow, routeBody, routeLane, innerPath, activePath].forEach((p) => {
+        if (p) p.setAttribute('d', layout.pathD);
+      });
+
+      if (activePath) {
+        routeLength = activePath.getTotalLength();
+        activePath.style.strokeDasharray = String(routeLength);
+        activePath.style.strokeDashoffset = String(routeLength * (1 - currentProgress));
+
+        stationProgress = layout.points.map((pt, idx) => {
+          if (idx === 0) return 0;
+          if (idx === layout.points.length - 1) return 1;
+          let lo = 0;
+          let hi = routeLength;
+          for (let iter = 0; iter < 18; iter++) {
+            const mid = (lo + hi) / 2;
+            if (activePath.getPointAtLength(mid).x < pt.x) lo = mid;
+            else hi = mid;
+          }
+          return routeLength > 0 ? clamp(((lo + hi) / 2) / routeLength, 0, 1) : 0;
+        });
+      }
+
+      if (avatar) {
+        avatar.style.offsetPath = `path('${layout.pathD}')`;
+      }
+
+      stationButtons.forEach((btn) => {
+        const idx = Number(btn.getAttribute('data-station-index') ?? '0');
+        const pt = layout.points[idx];
+        if (!pt) return;
+        btn.style.left = `${pt.x}px`;
+        btn.style.top = `${pt.y}px`;
+        btn.style.opacity = '1';
+      });
+
+      positionYearTicks();
+      renderScrubberStationNodes();
+
+      // Cache callout half width once per layout resize (never inside rAF)
+      cachedCalloutHalfWidth = layout.viewportWidth >= 640 ? 188 : 166;
+    }
+
+    function updateSkillsTray(
+      container: HTMLElement | null,
+      countEl: HTMLElement | null,
+      unlockedSkills: string[],
+      latestSegmentSkills: string[],
+      isMobile: boolean
+    ): void {
+      if (!container || !countEl) return;
+      const latestSet = new Set(latestSegmentSkills);
+      const stateKey = `${unlockedSkills.join('|')}#${latestSegmentSkills.join('|')}`;
+
+      if (isMobile) {
+        if (stateKey === lastMobileSkillsKey) return;
+        lastMobileSkillsKey = stateKey;
+      } else {
+        if (stateKey === lastSkillsKey) return;
+        lastSkillsKey = stateKey;
+      }
+
+      countEl.textContent = `${unlockedSkills.length} / ${model.allUniqueSkills.length}`;
+
+      if (unlockedSkills.length === 0) {
+        container.innerHTML = `<span class="text-xs text-slate-500 whitespace-nowrap">${
+          isMobile
+            ? 'Step through roles to unlock skills'
+            : 'Walk along each role to unlock skills progressively'
+        }</span>`;
+        return;
+      }
+
+      const frag = document.createDocumentFragment();
+      unlockedSkills.forEach((skill, idx) => {
+        const chip = document.createElement('span');
+        const isLatest = latestSet.has(skill);
+        chip.className = isLatest
+          ? 'tray-skill-chip px-2 py-0.5 rounded-md text-[11px] font-semibold whitespace-nowrap shrink-0 bg-emerald-500/20 text-emerald-200 border border-emerald-400/45'
+          : 'px-2 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap shrink-0 bg-slate-800/90 text-slate-300 border border-slate-700/80';
+        if (isLatest) {
+          chip.style.animationDelay = `${Math.min(idx, 6) * 25}ms`;
+        }
+        chip.textContent = skill;
+        frag.appendChild(chip);
+      });
+
+      container.innerHTML = '';
+      container.appendChild(frag);
+      container.scrollLeft = container.scrollWidth;
+    }
+
+    function applyOverheadBeatContent(beat: CareerBeat, animateSwap: boolean): void {
+      const writeContent = () => {
+        if (calloutCompany) calloutCompany.textContent = beat.company;
+        if (calloutBadge) calloutBadge.textContent = beat.badgeLabel;
+        if (calloutText) calloutText.textContent = beat.text;
+        if (calloutPresentFooter) {
+          calloutPresentFooter.classList.toggle('hidden', beat.kind !== 'present');
+        }
+      };
+
+      if (!animateSwap || prefersReducedMotion || !calloutBody) {
+        writeContent();
+        calloutBody?.classList.remove('is-swapping');
+        return;
+      }
+
+      if (calloutSwapTimer !== null) {
+        window.clearTimeout(calloutSwapTimer);
+      }
+
+      calloutBody.classList.add('is-swapping');
+      calloutSwapTimer = window.setTimeout(() => {
+        writeContent();
+        requestAnimationFrame(() => {
+          calloutBody.classList.remove('is-swapping');
+        });
+        calloutSwapTimer = null;
+      }, 110);
+    }
+
+    function updateStationVisuals(activeSegmentIdx: number, progress: number): void {
+      const isAtPresent = progress >= 0.999;
+      const effectiveStation = isAtPresent ? model.stations.length - 1 : activeSegmentIdx;
+      if (effectiveStation === lastActiveStationIdx) return;
+      lastActiveStationIdx = effectiveStation;
+
+      stationButtons.forEach((btn) => {
+        const idx = Number(btn.getAttribute('data-station-index') ?? '0');
+        if (idx < effectiveStation) {
+          btn.setAttribute('data-state', 'completed');
+          btn.removeAttribute('aria-current');
+        } else if (idx === effectiveStation) {
+          btn.setAttribute('data-state', 'active');
+          btn.setAttribute('aria-current', 'step');
+        } else {
+          btn.setAttribute('data-state', 'upcoming');
+          btn.removeAttribute('aria-current');
+        }
+      });
+
+      scrubberDots.forEach((dot, idx) => {
+        if (idx === effectiveStation) {
+          dot.className =
+            'w-3 h-3 rounded-full bg-cyan-400 border-2 border-slate-950 transition-transform duration-150 scale-110';
+        } else if (idx < effectiveStation) {
+          dot.className =
+            'w-2.5 h-2.5 rounded-full bg-brand-500 border-2 border-slate-950 transition-transform duration-150 group-hover:scale-125';
+        } else {
+          dot.className =
+            'w-2.5 h-2.5 rounded-full bg-slate-500 border-2 border-slate-950 transition-transform duration-150 group-hover:scale-125';
+        }
+      });
+    }
+
+    function updateYearAxisVisuals(activeYear: number): void {
+      if (activeYear === lastActiveYear) return;
+      lastActiveYear = activeYear;
+
+      timeMarkerByYear.forEach((marker, year) => {
+        if (year < activeYear) {
+          marker.setAttribute('data-state', 'completed');
+        } else if (year === activeYear) {
+          marker.setAttribute('data-state', 'active');
+        } else {
+          marker.setAttribute('data-state', 'upcoming');
+        }
+      });
+    }
+
+    function updateControlsUI(): void {
+      const totalBeats = model.orderedBeats.length;
+      const isActivePlayback =
+        playbackState === 'station-intro' ||
+        playbackState === 'walking' ||
+        playbackState === 'station-dwell' ||
+        playbackState === 'seeking';
+
+      if (prevBtn) prevBtn.disabled = activeBeatIndex <= 0;
+      if (nextBtn) nextBtn.disabled = activeBeatIndex >= totalBeats - 1;
+
+      if (playText && playIcon && playBtn) {
+        if (playbackState === 'completed') {
+          playText.textContent = 'Replay Journey';
+          playIcon.className = 'ph-bold ph-arrow-counter-clockwise';
+          playBtn.setAttribute('aria-label', 'Replay Journey');
+        } else if (isActivePlayback) {
+          playText.textContent = 'Pause Journey';
+          playIcon.className = 'ph-fill ph-pause';
+          playBtn.setAttribute('aria-label', 'Pause Journey');
+        } else if (playbackState === 'paused') {
+          playText.textContent = 'Resume Journey';
+          playIcon.className = 'ph-fill ph-play';
+          playBtn.setAttribute('aria-label', 'Resume Journey');
+        } else {
+          playText.textContent = 'Start Journey';
+          playIcon.className = 'ph-fill ph-play';
+          playBtn.setAttribute('aria-label', 'Start Journey');
+        }
+      }
+
+      if (calloutHoverHint) {
+        calloutHoverHint.classList.toggle(
+          'hidden',
+          !(hoverPaused && (playbackState === 'walking' || playbackState === 'station-intro' || playbackState === 'station-dwell'))
+        );
+      }
+    }
+
+    function renderAtProgress(progress: number, spawnSteps: boolean, forceBeatOverride?: CareerBeat): void {
+      const p = clamp(progress, 0, 1);
+      const snapshot = evaluateWalkSnapshot(p, model, stationProgress);
+      const displayBeat = forceBeatOverride ?? snapshot.activeBeat;
+      activeBeatIndex = displayBeat.beatIndex;
+
+      // 1. Update SVG route progress & avatar position
+      if (avatar) {
+        avatar.style.offsetDistance = `${(p * 100).toFixed(4)}%`;
+      }
+      if (activePath && routeLength > 0) {
+        activePath.style.strokeDashoffset = `${(routeLength * (1 - p)).toFixed(2)}`;
+      }
+      if (progressBar) {
+        progressBar.style.width = `${(p * 100).toFixed(3)}%`;
+      }
+      if (scrubberBg) {
+        scrubberBg.setAttribute('aria-valuenow', String(Math.round(p * 100)));
+      }
+
+      // 2. Compute exact character X on path for camera, live year pill, and callout edge-clamping
+      const routePoint =
+        activePath && routeLength > 0
+          ? activePath.getPointAtLength(p * routeLength)
+          : layout.points[0] ?? { x: 0, y: layout.centerY };
+
+      const halfScreen = layout.viewportWidth / 2;
+      const maxCameraScroll = Math.max(0, layout.worldWidth - layout.viewportWidth);
+      let cameraX = 0;
+      if (routePoint.x > halfScreen && routePoint.x < layout.worldWidth - halfScreen) {
+        cameraX = routePoint.x - halfScreen;
+      } else if (routePoint.x >= layout.worldWidth - halfScreen) {
+        cameraX = maxCameraScroll;
+      }
+      if (world) {
+        world.style.transform = `translate3d(-${cameraX.toFixed(1)}px, 0, 0)`;
+      }
+
+      // Edge-clamp overhead callout inside viewport bounds without reading DOM geometry
+      if (overheadCallout) {
+        const screenX = routePoint.x - cameraX;
+        const margin = 16;
+        const minCenterX = cachedCalloutHalfWidth + margin;
+        const maxCenterX = Math.max(minCenterX, layout.viewportWidth - cachedCalloutHalfWidth - margin);
+        const clampedCenterX = clamp(screenX, minCenterX, maxCenterX);
+        const shiftX = clampedCenterX - screenX;
+        const clampedStemOffset = clamp(shiftX, -(cachedCalloutHalfWidth - 26), cachedCalloutHalfWidth - 26);
+        overheadCallout.style.setProperty('--callout-shift-x', `${shiftX.toFixed(1)}px`);
+        overheadCallout.style.setProperty('--callout-stem-offset', `${clampedStemOffset.toFixed(1)}px`);
+      }
+
+      // Track live date indicator along bottom time axis
+      if (liveDatePill) {
+        const pillX = clamp(routePoint.x, 46, Math.max(46, layout.worldWidth - 46));
+        liveDatePill.style.left = `${pillX.toFixed(1)}px`;
+      }
+      if (liveDateText && snapshot.dateLabel !== lastFormattedDate) {
+        lastFormattedDate = snapshot.dateLabel;
+        liveDateText.textContent = snapshot.dateLabel;
+      }
+
+      // Segment progress hairline inside overhead callout
+      if (calloutProgressFill) {
+        const fillFraction = snapshot.isPresent ? 1 : snapshot.localFraction;
+        calloutProgressFill.style.transform = `scaleX(${clamp(fillFraction, 0, 1).toFixed(4)})`;
+      }
+
+      // Footstep trail
+      if (spawnSteps && routeLength > 0) {
+        const currentArcLen = p * routeLength;
+        if (Math.abs(currentArcLen - lastTrailArcLen) >= TRAIL_STEP_SPACING_PX) {
+          lastTrailArcLen = currentArcLen;
+          spawnTrailStep(currentArcLen);
+        }
+      }
+
+      // Dirty-checked beat, station, year, and skills updates
+      if (displayBeat.id !== lastBeatId) {
+        const shouldAnimateSwap = lastBeatId !== '';
+        lastBeatId = displayBeat.id;
+        applyOverheadBeatContent(displayBeat, shouldAnimateSwap);
+        if (beatCounterEl) {
+          beatCounterEl.textContent = `Step ${displayBeat.beatIndex + 1} / ${model.orderedBeats.length}`;
+        }
+        if (activeSummaryEl) {
+          activeSummaryEl.textContent = `${displayBeat.company} · ${displayBeat.badgeLabel}`;
+        }
+        updateControlsUI();
+      }
+
+      updateStationVisuals(snapshot.segmentIndex, p);
+      updateYearAxisVisuals(snapshot.activeYear);
+      updateSkillsTray(
+        collectedSkillsContainer,
+        skillsCountEl,
+        snapshot.unlockedSkills,
+        snapshot.latestSegmentSkills,
+        false
+      );
+    }
+
+    function stopMainLoop(): void {
+      if (mainRafId !== null) {
+        cancelAnimationFrame(mainRafId);
+        mainRafId = null;
+      }
+    }
+
+    function setPlaybackState(next: PlaybackState): void {
+      playbackState = next;
+      if (avatar) {
+        if (next === 'walking' && !hoverPaused) {
+          avatar.classList.add('is-moving');
+          avatar.classList.remove('facing-left');
+        } else if (next !== 'seeking') {
+          avatar.classList.remove('is-moving');
+          if (next !== 'paused') {
+            avatar.classList.remove('facing-left');
+          }
+        }
+      }
+      updateControlsUI();
+    }
+
+    function ensureMainLoopRunning(): void {
+      if (mainRafId !== null) return;
+      lastFrameTime = performance.now();
+      mainRafId = requestAnimationFrame(tick);
+    }
+
+    function tick(now: number): void {
+      mainRafId = null;
+      const dt = Math.min(64, Math.max(0, now - lastFrameTime));
+      lastFrameTime = now;
+
+      if (viewMode !== 'interactive' || !isDesktopViewport()) {
+        return;
+      }
+
+      if (playbackState === 'station-intro' || playbackState === 'station-dwell') {
+        if (!hoverPaused) {
+          dwellRemainingMs = Math.max(0, dwellRemainingMs - dt);
+        }
+        if (dwellRemainingMs <= 0) {
+          setPlaybackState('walking');
+          lastTrailArcLen = currentProgress * routeLength;
+        }
+        ensureMainLoopRunning();
+        return;
+      }
+
+      if (playbackState === 'walking') {
+        if (hoverPaused) {
+          avatar?.classList.remove('is-moving');
+          ensureMainLoopRunning();
+          return;
+        }
+
+        avatar?.classList.add('is-moving');
+        avatar?.classList.remove('facing-left');
+
+        const { segmentIndex } = locateSegmentForProgress(currentProgress, model, stationProgress);
+        const seg = model.segments[segmentIndex];
+        const pStart = stationProgress[segmentIndex] ?? 0;
+        const pEnd = stationProgress[segmentIndex + 1] ?? 1;
+        const segSpan = Math.max(1e-5, pEnd - pStart);
+        const segDurationMs = seg?.walkDurationMs ?? 8400;
+
+        const nextProgress = Math.min(1, currentProgress + (dt / segDurationMs) * segSpan);
+
+        if (
+          segmentIndex < model.segments.length - 1 &&
+          currentProgress < pEnd - 1e-6 &&
+          nextProgress >= pEnd
+        ) {
+          currentProgress = pEnd;
+          renderAtProgress(currentProgress, true);
+          dwellRemainingMs = STATION_DWELL_MS;
+          setPlaybackState('station-dwell');
+          ensureMainLoopRunning();
+          return;
+        }
+
+        if (nextProgress >= 0.9995) {
+          currentProgress = 1;
+          renderAtProgress(1, false);
+          setPlaybackState('completed');
+          return;
+        }
+
+        currentProgress = nextProgress;
+        renderAtProgress(currentProgress, true);
+        ensureMainLoopRunning();
+        return;
+      }
+
+      if (playbackState === 'seeking') {
+        const elapsed = now - seekStartTime;
+        const t = seekDurationMs <= 0 ? 1 : clamp(elapsed / seekDurationMs, 0, 1);
+        const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+        currentProgress = seekStartProgress + (seekTargetProgress - seekStartProgress) * eased;
+        renderAtProgress(currentProgress, !prefersReducedMotion);
+
+        if (t < 1) {
+          ensureMainLoopRunning();
+          return;
+        }
+
+        currentProgress = seekTargetProgress;
+        avatar?.classList.remove('is-moving', 'facing-left');
+        renderAtProgress(currentProgress, false);
+
+        if (currentProgress >= 0.999) {
+          setPlaybackState('completed');
+        } else if (resumeAfterSeek && !prefersReducedMotion) {
+          lastTrailArcLen = currentProgress * routeLength;
+          setPlaybackState('walking');
+          ensureMainLoopRunning();
+        } else {
+          setPlaybackState('paused');
+        }
+      }
+    }
+
+    function seekToProgress(targetProgress: number): void {
+      const clampedTarget = clamp(targetProgress, 0, 1);
+
+      // Preserve whether user was actively walking vs paused before seeking
+      const wasPlaying =
+        playbackState === 'walking' ||
+        playbackState === 'station-intro' ||
+        playbackState === 'station-dwell' ||
+        (playbackState === 'seeking' && resumeAfterSeek);
+
+      resumeAfterSeek = prefersReducedMotion ? false : wasPlaying;
+      hoverPaused = false;
+      stopMainLoop();
+
+      if (prefersReducedMotion || Math.abs(clampedTarget - currentProgress) < 0.0005) {
+        currentProgress = clampedTarget;
+        avatar?.classList.remove('is-moving', 'facing-left');
+        renderAtProgress(currentProgress, false);
+        if (currentProgress >= 0.999) {
+          setPlaybackState('completed');
+        } else if (resumeAfterSeek && !prefersReducedMotion) {
+          setPlaybackState('walking');
+          ensureMainLoopRunning();
+        } else {
+          setPlaybackState('paused');
+        }
+        return;
+      }
+
+      seekStartProgress = currentProgress;
+      seekTargetProgress = clampedTarget;
+      const distFraction = Math.abs(seekTargetProgress - seekStartProgress);
+      seekDurationMs = clamp(750 + distFraction * 700, 750, 1200);
+      seekStartTime = performance.now();
+      lastTrailArcLen = currentProgress * routeLength;
+
+      if (avatar) {
+        avatar.classList.add('is-moving');
+        if (seekTargetProgress < seekStartProgress - 0.001) {
+          avatar.classList.add('facing-left');
+        } else {
+          avatar.classList.remove('facing-left');
+        }
+      }
+
+      setPlaybackState('seeking');
+      ensureMainLoopRunning();
+    }
+
+    function seekToBeatIndex(targetBeatIdx: number): void {
+      const clampedIdx = clamp(targetBeatIdx, 0, model.orderedBeats.length - 1);
+      const beat = model.orderedBeats[clampedIdx];
+      if (!beat) return;
+      const targetP = getBeatTargetProgress(beat, model, stationProgress);
+      seekToProgress(targetP);
+    }
+
+    function resetAndStartDesktopJourney(): void {
+      stopMainLoop();
+      clearTrail();
+      hoverPaused = false;
+      resumeAfterSeek = false;
+      currentProgress = 0;
+      lastBeatId = '';
+      lastFormattedDate = '';
+      lastActiveYear = -1;
+      lastActiveStationIdx = -1;
+      lastSkillsKey = '';
+      avatar?.classList.remove('is-moving', 'facing-left');
+
+      if (prefersReducedMotion) {
+        // Reduced motion: open calmly at Station 0 with first achievement visible, zero auto-advance
+        const firstAchievement = model.segments[0]?.beats[0] ?? model.orderedBeats[0];
+        renderAtProgress(0, false, firstAchievement);
+        setPlaybackState('paused');
+        return;
+      }
+
+      renderAtProgress(0, false);
+      dwellRemainingMs = STATION_INTRO_MS;
+      setPlaybackState('station-intro');
+      ensureMainLoopRunning();
+    }
+
+    function pauseDesktopJourney(): void {
+      stopMainLoop();
+      hoverPaused = false;
+      avatar?.classList.remove('is-moving');
+      if (playbackState !== 'completed' && playbackState !== 'idle') {
+        setPlaybackState('paused');
+      }
+    }
+
+    function toggleDesktopPlay(): void {
+      if (playbackState === 'completed') {
+        resetAndStartDesktopJourney();
+        return;
+      }
+      if (
+        playbackState === 'walking' ||
+        playbackState === 'station-intro' ||
+        playbackState === 'station-dwell' ||
+        playbackState === 'seeking'
+      ) {
+        pauseDesktopJourney();
+        return;
+      }
+      if (prefersReducedMotion) {
+        // Under reduced motion, Play steps cleanly to next beat instead of running continuous animation
+        if (activeBeatIndex < model.orderedBeats.length - 1) {
+          seekToBeatIndex(activeBeatIndex + 1);
+        } else {
+          resetAndStartDesktopJourney();
+        }
+        return;
+      }
+      hoverPaused = false;
+      lastTrailArcLen = currentProgress * routeLength;
+      setPlaybackState('walking');
+      ensureMainLoopRunning();
+    }
+
+    // --- Mobile Touch-Stepper Logic ---
+    function stopMobileAutoPlay(): void {
+      if (mobileAutoInterval !== null) {
+        window.clearInterval(mobileAutoInterval);
+        mobileAutoInterval = null;
+      }
+      updateMobilePlayBtnUI();
+    }
+
+    function updateMobilePlayBtnUI(): void {
+      if (!mobilePlayBtn || !mobilePlayIcon || !mobilePlayText) return;
+      const isAtEnd = activeBeatIndex >= model.orderedBeats.length - 1;
+      if (isAtEnd) {
+        mobilePlayIcon.className = 'ph-bold ph-arrow-counter-clockwise';
+        mobilePlayText.textContent = 'Replay Journey';
+        mobilePlayBtn.setAttribute('aria-label', 'Replay Journey');
+      } else if (mobileAutoInterval !== null) {
+        mobilePlayIcon.className = 'ph-fill ph-pause';
+        mobilePlayText.textContent = 'Pause';
+        mobilePlayBtn.setAttribute('aria-label', 'Pause Journey');
+      } else {
+        mobilePlayIcon.className = 'ph-fill ph-play';
+        mobilePlayText.textContent = 'Auto-Play';
+        mobilePlayBtn.setAttribute('aria-label', 'Auto-Play Journey');
+      }
+    }
+
+    function renderMobileBeat(beatIdx: number): void {
+      const clampedIdx = clamp(beatIdx, 0, model.orderedBeats.length - 1);
+      activeBeatIndex = clampedIdx;
+      const beat = model.orderedBeats[clampedIdx];
+      if (!beat) return;
+
+      const targetP = getBeatTargetProgress(beat, model, stationProgress);
+      currentProgress = targetP;
+      const snapshot = evaluateWalkSnapshot(targetP, model, stationProgress);
+
+      if (mobileStepCounter) {
+        mobileStepCounter.textContent = `Step ${clampedIdx + 1} / ${model.orderedBeats.length}`;
+      }
+      if (mobileDateEl) {
+        mobileDateEl.textContent = beat.dateLabel ?? snapshot.dateLabel;
+      }
+      if (mobileCompanyEl) mobileCompanyEl.textContent = beat.company;
+      if (mobileBadgeEl) mobileBadgeEl.textContent = beat.badgeLabel;
+      if (mobileTextEl) mobileTextEl.textContent = beat.text;
+
+      if (mobileProgressFill) {
+        const frac = model.orderedBeats.length <= 1 ? 1 : clampedIdx / (model.orderedBeats.length - 1);
+        mobileProgressFill.style.transform = `scaleX(${frac.toFixed(4)})`;
+      }
+      if (mobilePresentFooter) {
+        mobilePresentFooter.classList.toggle('hidden', beat.kind !== 'present');
+      }
+
+      mobileStationButtons.forEach((btn) => {
+        const sIdx = Number(btn.getAttribute('data-mobile-station-index') ?? '0');
+        const isActive = sIdx === beat.segmentIndex;
+        btn.setAttribute('data-active', isActive ? 'true' : 'false');
+        if (isActive) {
+          btn.scrollIntoView({ block: 'nearest', inline: 'center', behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+        }
+      });
+
+      if (mobilePrevBtn) mobilePrevBtn.disabled = clampedIdx <= 0;
+      if (mobileNextBtn) mobileNextBtn.disabled = clampedIdx >= model.orderedBeats.length - 1;
+
+      updateSkillsTray(
+        mobileSkillsContainer,
+        mobileSkillsCountEl,
+        snapshot.unlockedSkills,
+        snapshot.latestSegmentSkills,
+        true
+      );
+      updateMobilePlayBtnUI();
+    }
+
+    function toggleMobileAutoPlay(): void {
+      if (activeBeatIndex >= model.orderedBeats.length - 1) {
+        stopMobileAutoPlay();
+        renderMobileBeat(0);
+        if (!prefersReducedMotion) {
+          mobileAutoInterval = window.setInterval(() => {
+            if (activeBeatIndex < model.orderedBeats.length - 1) {
+              renderMobileBeat(activeBeatIndex + 1);
+            } else {
+              stopMobileAutoPlay();
+            }
+          }, MOBILE_AUTO_MS);
+        }
+        updateMobilePlayBtnUI();
+        return;
+      }
+
+      if (mobileAutoInterval !== null) {
+        stopMobileAutoPlay();
+        return;
+      }
+
+      if (prefersReducedMotion) {
+        renderMobileBeat(activeBeatIndex + 1);
+        return;
+      }
+
+      mobileAutoInterval = window.setInterval(() => {
+        if (activeBeatIndex < model.orderedBeats.length - 1) {
+          renderMobileBeat(activeBeatIndex + 1);
+        } else {
+          stopMobileAutoPlay();
+        }
+      }, MOBILE_AUTO_MS);
+      updateMobilePlayBtnUI();
+    }
+
+    // --- View Mode Switching (Timeline-First Always) ---
+    function switchToTimelineView(): void {
+      if (viewMode === 'timeline') return;
+      viewMode = 'timeline';
+      stopMainLoop();
+      stopMobileAutoPlay();
+      hoverPaused = false;
+      avatar?.classList.remove('is-moving', 'facing-left');
+
+      interactiveWrapper?.classList.add('hidden');
+      timelineWrapper?.classList.remove('hidden');
+
+      if (toggleBtn) {
+        toggleBtn.setAttribute('aria-expanded', 'false');
+        toggleBtn.innerHTML =
+          '<i class="ph-fill ph-play-circle text-lg" aria-hidden="true"></i><span>View Interactive Journey</span>';
+        toggleBtn.className =
+          'min-h-[42px] px-5 py-2.5 bg-gradient-to-r from-brand-500 to-cyan-500 text-white rounded-xl text-sm font-bold hover:shadow-lg hover:shadow-brand-500/30 transition-all hover:-translate-y-0.5 flex items-center gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950';
+      }
+    }
+
+    function switchToInteractiveView(): void {
+      viewMode = 'interactive';
+      timelineWrapper?.classList.add('hidden');
+      interactiveWrapper?.classList.remove('hidden');
+
+      if (toggleBtn) {
+        toggleBtn.setAttribute('aria-expanded', 'true');
+        toggleBtn.innerHTML =
+          '<i class="ph-bold ph-list-dashes text-lg" aria-hidden="true"></i><span>View Timeline</span>';
+        toggleBtn.className =
+          'min-h-[42px] px-5 py-2.5 bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-xl text-sm font-bold hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950';
+      }
+
+      if (isDesktopViewport()) {
+        requestAnimationFrame(() => {
+          applyCareerLayout(
+            journeyViewport?.clientWidth || window.innerWidth,
+            journeyViewport?.clientHeight || 640
+          );
+          resetAndStartDesktopJourney();
+        });
+      } else {
+        stopMobileAutoPlay();
+        lastMobileSkillsKey = '';
+        renderMobileBeat(0);
+      }
+    }
+
+    // --- Event Listeners ---
+    toggleBtn?.addEventListener('click', () => {
+      if (viewMode === 'interactive') {
+        switchToTimelineView();
+      } else {
+        switchToInteractiveView();
+      }
+    });
+
+    // Desktop HUD buttons
+    playBtn?.addEventListener('click', () => toggleDesktopPlay());
+    prevBtn?.addEventListener('click', () => seekToBeatIndex(activeBeatIndex - 1));
+    nextBtn?.addEventListener('click', () => seekToBeatIndex(activeBeatIndex + 1));
+    calloutReplayBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      resetAndStartDesktopJourney();
+    });
+
+    // Hover-to-Read on Overhead Callout
+    overheadCallout?.addEventListener('mouseenter', () => {
+      if (
+        playbackState === 'walking' ||
+        playbackState === 'station-intro' ||
+        playbackState === 'station-dwell'
+      ) {
+        hoverPaused = true;
+        avatar?.classList.remove('is-moving');
+        updateControlsUI();
+      }
+    });
+    overheadCallout?.addEventListener('mouseleave', () => {
+      if (hoverPaused) {
+        hoverPaused = false;
+        if (playbackState === 'walking') {
+          avatar?.classList.add('is-moving');
+        }
+        updateControlsUI();
+      }
+    });
+
+    // Clickable Company Station landmarks on road
+    stationButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const stationIdx = Number(btn.getAttribute('data-station-index') ?? '0');
+        seekToProgress(stationProgress[stationIdx] ?? 0);
+      });
+    });
+
+    // Scrubber track click
+    scrubberBg?.addEventListener('click', (e) => {
+      const rect = scrubberBg.getBoundingClientRect();
+      if (rect.width <= 0) return;
+      const pct = clamp((e.clientX - rect.left) / rect.width, 0, 1);
+      seekToProgress(pct);
+    });
+
+    // Keyboard navigation inside Desktop Interactive Journey
+    desktopContainer?.addEventListener('keydown', (e) => {
+      if (viewMode !== 'interactive') return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        seekToBeatIndex(activeBeatIndex + 1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        seekToBeatIndex(activeBeatIndex - 1);
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        toggleDesktopPlay();
+      }
+    });
+
+    // Mobile touch-stepper listeners
+    mobilePrevBtn?.addEventListener('click', () => {
+      stopMobileAutoPlay();
+      renderMobileBeat(activeBeatIndex - 1);
+    });
+    mobileNextBtn?.addEventListener('click', () => {
+      stopMobileAutoPlay();
+      renderMobileBeat(activeBeatIndex + 1);
+    });
+    mobilePlayBtn?.addEventListener('click', () => toggleMobileAutoPlay());
+    mobileReplayBtn?.addEventListener('click', () => {
+      stopMobileAutoPlay();
+      renderMobileBeat(0);
+    });
+    mobileStationButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        stopMobileAutoPlay();
+        const sIdx = Number(btn.getAttribute('data-mobile-station-index') ?? '0');
+        const targetBeat = model.orderedBeats.find((b) => b.segmentIndex === sIdx);
+        if (targetBeat) renderMobileBeat(targetBeat.beatIndex);
+      });
+    });
+
+    // Mobile horizontal swipe on active card
+    let touchStartX = 0;
+    let touchStartY = 0;
+    mobileCard?.addEventListener(
+      'touchstart',
+      (e) => {
+        const touch = e.changedTouches[0];
+        if (!touch) return;
+        touchStartX = touch.clientX;
+        touchStartY = touch.clientY;
+      },
+      { passive: true }
+    );
+    mobileCard?.addEventListener(
+      'touchend',
+      (e) => {
+        const touch = e.changedTouches[0];
+        if (!touch) return;
+        const dx = touch.clientX - touchStartX;
+        const dy = touch.clientY - touchStartY;
+        if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          stopMobileAutoPlay();
+          if (dx < 0) renderMobileBeat(activeBeatIndex + 1);
+          else renderMobileBeat(activeBeatIndex - 1);
+        }
+      },
+      { passive: true }
+    );
+
+    // Responsive ResizeObserver (skips work when closed or zero-width)
+    const resizeObserver = new ResizeObserver((entries) => {
+      if (viewMode !== 'interactive' || !isDesktopViewport()) return;
+      const rect = entries[0]?.contentRect;
+      if (!rect || rect.width <= 0) return;
+
+      applyCareerLayout(rect.width, rect.height);
+      renderAtProgress(currentProgress, false);
+    });
+    if (journeyViewport) resizeObserver.observe(journeyViewport);
+
+    // Pause when scrolled off-screen
+    if (desktopContainer) {
+      const intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting && viewMode === 'interactive') {
+              pauseDesktopJourney();
+              stopMobileAutoPlay();
+            }
+          });
+        },
+        { threshold: 0.1 }
+      );
+      intersectionObserver.observe(desktopContainer);
+    }
+
+    // SPA Tab Navigation Integration (Pause on exit, reset to Timeline on re-entry)
+    window.addEventListener('portfolio:navigate', (event) => {
+      const customEvent = event as CustomEvent<{ targetId?: string }>;
+      const targetId = customEvent.detail?.targetId;
+
+      if (targetId !== 'page-experience') {
+        pauseDesktopJourney();
+        stopMobileAutoPlay();
+      } else {
+        switchToTimelineView();
+      }
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initCareerJourney);
+  } else {
+    initCareerJourney();
+  }
 </script>

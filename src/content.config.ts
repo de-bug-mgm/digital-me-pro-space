@@ -32,9 +32,20 @@ const resumeCollection = defineCollection({
         location: z.string().optional(),
         role: z.string(),
         period: z.string(),
+        startDate: z.string().optional(),
+        endDate: z.string().optional(),
         project: z.string().optional(),
         highlights: z.array(z.string()),
         journeyHighlights: z.array(z.string()).optional(),
+        milestones: z
+          .array(
+            z.object({
+              date: z.string(),
+              text: z.string(),
+            })
+          )
+          .optional()
+          .default([]),
         skillsLearned: z.array(z.string()).optional().default([]),
       })
     ),
