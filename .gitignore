@@ -23,3 +23,5 @@ local.settings.json
 Thumbs.db
 
 .dev.vars
+
+.wrangler/
