@@ -4,15 +4,14 @@
   "version": "0.0.1",
   "scripts": {
     "dev": "astro dev --host 0.0.0.0 --port 3000",
-    "start": "HOST=0.0.0.0 PORT=3000 node ./dist/server/entry.mjs",
+    "start": "astro preview --host 0.0.0.0 --port 3000",
     "build": "astro check && astro build",
     "lint": "astro check",
-    "preview": "HOST=0.0.0.0 PORT=3000 node ./dist/server/entry.mjs",
+    "preview": "astro preview --host 0.0.0.0 --port 3000",
     "astro": "astro"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.3",
-    "@astrojs/node": "^9.5.5",
     "@astrojs/tailwind": "^6.0.2",
     "astro": "^5.0.0",
     "tailwindcss": "^3.4.19",

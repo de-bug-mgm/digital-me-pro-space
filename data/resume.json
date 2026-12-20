@@ -15,29 +15,49 @@
       "categories": [
         {
           "id": "automation",
-          "title": "Test Automation & Frameworks",
-          "description": "Designing scalable UI, API, desktop, and BDD automation architectures in C# and .NET.",
+          "title": "Automation Frameworks & Languages",
+          "description": "Designing scalable UI, BDD, and desktop automation architectures in C# and .NET.",
           "icon": "ph-gear-six",
           "items": [
-            "C#",
-            ".NET",
+            "C# & .NET",
             "Selenium",
-            "Reqnroll",
-            "SpecFlow",
-            "NUnit",
-            "xUnit",
-            "RestSharp",
-            "RestEase",
+            "Reqnroll / SpecFlow (BDD)",
+            "NUnit / xUnit",
             "Leapwork (Desktop & Citrix)",
-            "Postman",
-            "Newman",
-            "UFT / QTP",
-            "BDD"
+            "UFT / QTP"
+          ]
+        },
+        {
+          "id": "api-data",
+          "title": "API, ETL & Data Validation",
+          "description": "Validating REST APIs, Azure ETL pipelines, and relational or NoSQL data stores.",
+          "icon": "ph-database",
+          "items": [
+            "RestSharp / RestEase",
+            "Postman / Newman",
+            "Azure Data Factory (ADF)",
+            "SQL Server (SSMS)",
+            "Azure SQL",
+            "MySQL & MongoDB"
+          ]
+        },
+        {
+          "id": "cloud",
+          "title": "Cloud, CI/CD & Observability",
+          "description": "Securing pipeline auth, embedding quality gates, and tracking release health.",
+          "icon": "ph-cloud-check",
+          "items": [
+            "Azure DevOps Pipelines",
+            "Microsoft Entra ID",
+            "Azure Blob Storage",
+            "Log Analytics",
+            "Grafana & Extent Reports",
+            "YAML / Jenkins / TeamCity"
           ]
         },
         {
           "id": "ai",
-          "title": "AI Enablement & Agentic Workflows",
+          "title": "AI Enablement & Agentic QA",
           "description": "Accelerating test design, script generation, and reconciliation tooling with AI workflows.",
           "icon": "ph-sparkle",
           "items": [
@@ -46,29 +66,6 @@
             "Model Context Protocol (MCP)",
             "Google NotebookLM",
             "AI-Assisted Test Design"
-          ]
-        },
-        {
-          "id": "cloud",
-          "title": "Cloud, Data Pipelines & CI/CD",
-          "description": "Validating Azure ETL pipelines, securing pipeline auth, and embedding continuous quality gates.",
-          "icon": "ph-cloud-check",
-          "items": [
-            "Azure Data Factory (ADF)",
-            "Azure DevOps (Repos & Pipelines)",
-            "Azure Blob Storage",
-            "Azure SQL Database",
-            "Microsoft Entra ID",
-            "Log Analytics",
-            "SQL Server (SSMS)",
-            "MySQL",
-            "MongoDB",
-            "Oracle ERP Integrations",
-            "Grafana",
-            "Extent Reports",
-            "Jenkins",
-            "TeamCity",
-            "YAML"
           ]
         }
       ]

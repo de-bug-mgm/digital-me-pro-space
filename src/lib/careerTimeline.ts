@@ -40,6 +40,7 @@ export interface CareerStation {
   company: string;
   role: string;
   location?: string;
+  project?: string;
   period: string;
   startMonthIndex: number;
   endMonthIndex: number;
@@ -51,6 +52,7 @@ export interface CareerSegment {
   company: string;
   role: string;
   location?: string;
+  project?: string;
   period: string;
   startMonthIndex: number;
   endMonthIndex: number;
@@ -91,6 +93,16 @@ export interface CareerLayoutGeometry {
   centerY: number;
   amplitude: number;
   points: RoadPoint[];
+  pathD: string;
+}
+
+export interface MiniRoadGeometry {
+  viewportWidth: number;
+  routeHeight: number;
+  startX: number;
+  endX: number;
+  centerY: number;
+  controlY: number;
   pathD: string;
 }
 
@@ -284,6 +296,7 @@ export function buildCareerJourneyModel(
       company: job.company,
       role: job.role,
       location: job.location,
+      project: job.project,
       period: job.period,
       startMonthIndex,
       endMonthIndex,
@@ -372,6 +385,7 @@ export function buildCareerJourneyModel(
       company: job.company,
       role: job.role,
       location: job.location,
+      project: job.project,
       period: job.period,
       startMonthIndex,
       endMonthIndex,
@@ -397,6 +411,9 @@ export function buildCareerJourneyModel(
     company: 'Present',
     role: lastRole ? `${lastRole.role} at ${lastRole.company}` : 'Current Chapter',
     location: lastRole?.location,
+    project: lastRole
+      ? `${totalYearsSpan}+ years across ${segments.length} roles, culminating in ${lastRole.role} at ${lastRole.company}.`
+      : undefined,
     period: formatMonthIndex(presentMonthIndex),
     startMonthIndex: presentMonthIndex,
     endMonthIndex: presentMonthIndex,
@@ -492,6 +509,49 @@ export function computeRoadGeometry(
     amplitude,
     points,
     pathD,
+  };
+}
+
+export function computeCanonicalStationProgress(model: CareerJourneyModel): number[] {
+  const stationCount = model.stations.length;
+  if (stationCount <= 1) return [0];
+
+  const totalWidth = model.segments.reduce((sum, seg) => sum + seg.targetWidthPx, 0);
+  if (totalWidth <= 0) {
+    return model.stations.map((_, idx) => idx / (stationCount - 1));
+  }
+
+  const progress: number[] = [0];
+  let acc = 0;
+  for (let i = 0; i < model.segments.length; i++) {
+    acc += model.segments[i].targetWidthPx;
+    progress.push(i === model.segments.length - 1 ? 1 : clamp(acc / totalWidth, 0, 1));
+  }
+  return progress;
+}
+
+export function computeMiniRoadGeometry(
+  measuredWidth: number,
+  measuredHeight: number
+): MiniRoadGeometry {
+  const safeWidth = Math.max(260, measuredWidth || 340);
+  const routeHeight = clamp(measuredHeight || 224, 196, 260);
+  const padX = clamp(safeWidth * 0.1, 28, 42);
+  const startX = Math.round(padX);
+  const endX = Math.round(safeWidth - padX);
+  // Keep road in the lower band so the overhead callout has generous breathing room above the walker
+  const centerY = Math.round(routeHeight * 0.8);
+  const controlY = Math.round(centerY - clamp(routeHeight * 0.08, 12, 18));
+  const midX = Math.round((startX + endX) / 2);
+
+  return {
+    viewportWidth: safeWidth,
+    routeHeight,
+    startX,
+    endX,
+    centerY,
+    controlY,
+    pathD: `M ${startX} ${centerY} Q ${midX} ${controlY}, ${endX} ${centerY}`,
   };
 }
 

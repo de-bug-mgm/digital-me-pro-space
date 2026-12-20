@@ -5,7 +5,6 @@ import Hero from '../components/Hero.astro';
 import Skills from '../components/Skills.astro';
 import Projects from '../components/Projects.astro';
 import CareerMap from '../components/CareerMap.astro';
-import ChatWidget from '../components/ChatWidget.astro';
 
 import { getEntry } from 'astro:content';
 
@@ -22,7 +21,7 @@ if (!data) throw new Error('Could not load resume data');
 >
   <Navigation />
 
-  <main class="container mx-auto px-6 md:px-12 max-w-screen-2xl pt-32 pb-24 relative">
+  <main class="container mx-auto px-6 md:px-12 max-w-screen-2xl pt-10 md:pt-14 pb-24 relative">
 
     <div id="page-home" class="page active">
         <Hero
@@ -41,6 +40,4 @@ if (!data) throw new Error('Could not load resume data');
     <Projects projects={data.projects} />
 
   </main>
-
-  <ChatWidget />
 </Layout>

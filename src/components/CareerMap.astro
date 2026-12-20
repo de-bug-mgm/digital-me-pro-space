@@ -1,6 +1,7 @@
 ---
 import {
   buildCareerJourneyModel,
+  computeCanonicalStationProgress,
   type ResumeExperienceInput,
 } from '../lib/careerTimeline';
 
@@ -19,12 +20,20 @@ interface Props {
 const { experience, education = [] } = Astro.props;
 
 const journeyModel = buildCareerJourneyModel(experience);
+const canonicalStationProgress = computeCanonicalStationProgress(journeyModel);
 const journeyYears = Array.from(
   { length: journeyModel.lastYear - journeyModel.firstYear + 1 },
   (_, index) => journeyModel.firstYear + index
 );
 const serializedJourneyModel = JSON.stringify(journeyModel).replace(/<\//g, '<\\/');
 const firstBeat = journeyModel.orderedBeats[0];
+const firstStation = journeyModel.stations[0];
+const mobileTickLabels = journeyModel.stations.map((station, idx) => ({
+  index: idx,
+  label: station.isPresent ? 'Present' : String(Math.floor(station.startMonthIndex / 12)),
+  company: station.company,
+  pct: (canonicalStationProgress[idx] ?? 0) * 100,
+}));
 ---
 
 <section id="page-experience" class="w-full my-12 relative page">
@@ -377,34 +386,56 @@ const firstBeat = journeyModel.orderedBeats[0];
               role="img"
               aria-label="Career journey traveler"
             >
-              <ellipse cx="32" cy="75" rx="14" ry="4" fill="rgba(2, 6, 23, 0.58)" class="char-shadow" />
+              <ellipse cx="32" cy="75" rx="14.5" ry="3.6" fill="rgba(2, 6, 23, 0.56)" class="char-shadow" />
               <g class="char-leg-far">
-                <rect x="28" y="48" width="6.5" height="20" rx="3.2" fill="#1e293b" />
-                <path d="M 27.5 66 Q 32 65 38 67.5 L 38 71.5 Q 32 72 27.5 71 Z" fill="#0f172a" />
+                <path d="M 27.6 48.5 L 33.8 48.5 L 33 67.2 Q 30.8 68 28.4 67.2 Z" fill="#1e293b" />
+                <path d="M 27.6 66.2 C 29.8 65.8, 32.8 66, 34.4 67.2 L 38.6 69.1 C 39.6 69.6, 39.7 71.1, 38.7 71.6 L 27.8 71.6 C 27 71.4, 27 67, 27.6 66.2 Z" fill="#0f172a" />
+                <path d="M 27.6 70.9 L 38.9 70.9" stroke="#334155" stroke-width="1.3" stroke-linecap="round" />
               </g>
               <g class="char-arm-far">
-                <rect x="29.5" y="30" width="5.5" height="17" rx="2.75" fill="#334155" />
-                <circle cx="32.2" cy="48" r="2.6" fill="#64748b" />
+                <path d="M 29.4 30.5 C 31.2 29.8, 33.5 30.5, 33.8 32.5 L 34.6 40.5 C 34.8 42.5, 34.2 44.5, 33.4 45.8 L 29.8 45.5 C 29.6 43.5, 29.2 38.5, 29 33 C 28.9 31.6, 29 30.8, 29.4 30.5 Z" fill="#1e293b" />
+                <circle cx="31.8" cy="47.3" r="2.2" fill="#b89378" />
               </g>
               <g class="char-upper-body">
-                <rect x="17" y="29" width="8.5" height="19" rx="3.5" fill="#0f172a" stroke="#1e293b" stroke-width="1" />
-                <line x1="19" y1="34" x2="23.5" y2="34" stroke="#14b8a6" stroke-width="1.6" stroke-linecap="round" />
-                <rect x="24" y="27" width="15" height="23" rx="6" fill="#334155" />
-                <path d="M 32 27 L 39 29 L 39 48 L 32 49 Z" fill="#1e293b" />
-                <line x1="35.5" y1="30" x2="35.5" y2="46" stroke="#2dd4bf" stroke-width="1.8" stroke-linecap="round" />
-                <circle cx="32" cy="17" r="9.5" fill="#e2e8f0" />
-                <path d="M 22.5 16.5 C 22 9.5, 29 6.5, 37.5 8.5 C 40.5 9.2, 42.5 11.5, 43 13 L 34 13.5 C 29 13.5, 26 15, 24 18.5 Z" fill="#0f172a" />
-                <path d="M 33.5 14 L 42 14.5 C 43 15.5, 42.8 18, 40.8 18.5 L 34 18.5 Z" fill="#2dd4bf" />
-                <rect x="27" y="14.5" width="4" height="5.5" rx="2" fill="#0d9488" />
+                <!-- Compact Tech Backpack -->
+                <path d="M 22.8 29 C 19.8 29.2, 17.6 31.6, 17.4 34.8 L 16.9 43.8 C 16.8 46.2, 18.6 47.8, 21.2 48 L 25.4 48 L 25.8 29 Z" fill="#0f172a" stroke="#1e293b" stroke-width="0.9" />
+                <path d="M 18.5 36.2 C 19.8 35.8, 21.8 35.8, 23.6 36.2 L 23.4 45 C 21.6 45.3, 19.7 45.2, 18.4 44.6 Z" fill="#1e293b" />
+                <line x1="18.6" y1="36.2" x2="23.4" y2="36.2" stroke="#14b8a6" stroke-width="1.4" stroke-linecap="round" />
+                <!-- Jacket Torso & Collar -->
+                <path d="M 24.4 29.6 C 24.8 27.6, 27.2 26.5, 31.2 26.6 C 34.8 26.7, 37.6 28, 38.6 30.8 L 39.2 47.2 C 39.2 48.6, 38 49.6, 36.4 49.6 L 26.2 49.6 C 24.8 49.6, 24 48.4, 24 47 Z" fill="#334155" />
+                <path d="M 32.8 26.9 C 35.8 27.4, 37.8 28.6, 38.6 30.8 L 39.2 47.2 C 39.2 48.6, 38 49.6, 36.4 49.6 L 33.4 49.6 L 33.8 32 Z" fill="#1e293b" />
+                <!-- Teal Collar / Placket Accent -->
+                <path d="M 29.4 26.4 L 35.2 27.2 L 36.6 30.2 L 33 30.4 Z" fill="#0f766e" />
+                <line x1="35.3" y1="30.2" x2="35.6" y2="48.5" stroke="#2dd4bf" stroke-width="1.7" stroke-linecap="round" />
+                <!-- Backpack Strap -->
+                <path d="M 27.2 27.4 C 28.6 31.5, 28.8 36.5, 27.6 41.2" fill="none" stroke="#0f172a" stroke-width="2.1" stroke-linecap="round" />
+                <!-- Neck -->
+                <path d="M 29.2 22.8 L 34.2 22.8 L 34.6 27.2 Q 31.6 28.6 28.8 26.8 Z" fill="#d9b498" />
+                <!-- Head (Side Profile Facing Right) -->
+                <path d="M 23.8 16.8 C 23.8 11.2, 27.8 7.8, 33.4 8.2 C 37.8 8.5, 40.3 11.6, 40.4 15 C 40.5 16.3, 41.6 17.6, 41.4 18.4 C 41.2 19, 40.2 19.2, 40 19.8 C 39.8 20.6, 39.9 21.8, 39.1 22.6 C 38 23.7, 35.6 24.4, 32.6 24.2 C 27.4 23.8, 23.8 21.1, 23.8 16.8 Z" fill="#e6c3a5" />
+                <!-- Subtle Ear -->
+                <path d="M 27.6 16.2 C 26.6 16.1, 26.4 18.6, 27.8 18.9" fill="#d9b498" stroke="#c09576" stroke-width="0.8" stroke-linecap="round" />
+                <!-- Modern Swept Hair Contour -->
+                <path d="M 23.4 17.8 C 22.2 11.8, 25.8 7.2, 32.8 6.8 C 36.8 6.6, 40.4 8.4, 41.4 11.4 C 39.4 10.6, 36.6 10.6, 33.8 11.4 C 30.8 12.2, 29.2 13.8, 28.4 16.2 C 27.6 15.2, 26 15.2, 25.6 16.8 L 25.6 19.6 C 24.5 19.5, 23.7 18.8, 23.4 17.8 Z" fill="#0f172a" />
+                <path d="M 29.2 8.9 C 32.2 7.8, 36 8, 38.6 9.3" fill="none" stroke="#334155" stroke-width="1.2" stroke-linecap="round" />
+                <!-- Minimal Engineer Glasses -->
+                <path d="M 28.6 15.6 L 35.6 15.3" stroke="#0f172a" stroke-width="1.2" stroke-linecap="round" />
+                <rect x="35.6" y="13.8" width="5.2" height="3.6" rx="1.2" fill="rgba(45, 212, 191, 0.28)" stroke="#0f172a" stroke-width="1.15" />
+                <line x1="36.6" y1="14.9" x2="38.2" y2="14.9" stroke="rgba(224, 242, 254, 0.7)" stroke-width="0.9" stroke-linecap="round" />
               </g>
               <g class="char-leg-near">
-                <rect x="28.5" y="48" width="7" height="20.5" rx="3.5" fill="#475569" />
-                <path d="M 28 66.5 Q 33.5 65.5 39.5 68 L 39.5 72 Q 33.5 72.5 28 71.5 Z" fill="#0f172a" />
-                <line x1="28.5" y1="71.2" x2="39" y2="71.2" stroke="#2dd4bf" stroke-width="1.6" stroke-linecap="round" />
+                <path d="M 28.2 48.5 L 35 48.5 L 33.8 67.6 Q 31.2 68.4 28.8 67.6 Z" fill="#475569" />
+                <path d="M 28.2 48.5 L 30.8 48.5 L 30.4 67.8 L 28.8 67.6 Z" fill="#334155" />
+                <path d="M 28 66.5 C 30.4 66, 33.4 66.2, 35.2 67.6 L 39.8 69.3 C 40.9 69.7, 41 71.4, 39.8 71.9 L 28.2 71.9 C 27.3 71.6, 27.3 67.2, 28 66.5 Z" fill="#0f172a" />
+                <path d="M 28.6 67.1 L 32.8 67" stroke="#64748b" stroke-width="1.1" stroke-linecap="round" />
+                <path d="M 28.2 71.1 L 39.6 71.1" stroke="#2dd4bf" stroke-width="1.7" stroke-linecap="round" />
+                <path d="M 37.8 69.6 L 39.8 70.1" stroke="#cbd5e1" stroke-width="0.9" stroke-linecap="round" />
               </g>
               <g class="char-arm-near">
-                <rect x="29" y="30" width="6" height="17.5" rx="3" fill="#64748b" />
-                <circle cx="32" cy="48.5" r="2.8" fill="#cbd5e1" />
+                <path d="M 28.8 30.2 C 30.6 29.2, 33.4 29.8, 33.9 32 L 35 40.2 C 35.2 42.2, 34.8 44.4, 33.8 46 L 29.6 45.6 C 29.2 43.2, 28.8 38.2, 28.4 33 C 28.3 31.6, 28.4 30.6, 28.8 30.2 Z" fill="#334155" />
+                <path d="M 32.2 31.5 C 32.9 34.6, 33.3 38.6, 33.1 42.5" fill="none" stroke="#475569" stroke-width="1.3" stroke-linecap="round" />
+                <line x1="29.8" y1="45" x2="33.8" y2="45.3" stroke="#14b8a6" stroke-width="1.3" stroke-linecap="round" />
+                <circle cx="31.7" cy="47.8" r="2.45" fill="#e6c3a5" />
               </g>
             </svg>
           </div>
@@ -484,143 +515,351 @@ const firstBeat = journeyModel.orderedBeats[0];
       </div>
     </div>
 
-    <!-- Mobile Touch-Stepper (< 768px) -->
+    <!-- Mobile Guided Career Storyteller (< 768px) -->
     <div
       id="mobile-journey-container"
-      class="block md:hidden w-full bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 shadow-2xl p-4 space-y-4"
+      class="block md:hidden w-full bg-slate-950 text-slate-100 rounded-2xl border border-slate-800 shadow-2xl overflow-hidden"
       role="region"
-      aria-label="Interactive Career Journey Mobile Stepper"
+      aria-label="Interactive Career Journey Mobile Storyteller"
     >
-      <!-- Mobile Header & Live Date -->
-      <div class="flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2 text-xs text-slate-400 tabular-nums">
-          <span id="mobile-journey-step-counter" class="font-semibold text-slate-200">
-            Step 1 / {journeyModel.orderedBeats.length}
+      <!-- 1. Compact Top Header Bar -->
+      <div class="px-4 py-2.5 border-b border-slate-800/90 flex items-center justify-between gap-2 bg-slate-950">
+        <div class="min-w-0 flex items-center gap-1.5 text-xs tabular-nums">
+          <span id="mobile-station-counter" class="text-slate-400 font-medium whitespace-nowrap shrink-0">
+            Station 1 of {journeyModel.stations.length}
           </span>
-          <span aria-hidden="true">·</span>
-          <span id="mobile-journey-date" class="font-bold text-brand-400">
-            {journeyModel.stations[0]?.startDateLabel ?? ''}
+          <span aria-hidden="true" class="text-slate-600">·</span>
+          <span id="mobile-header-company" class="font-bold text-slate-100 truncate">
+            {firstStation?.company ?? ''}
           </span>
         </div>
-        <span class="text-[11px] text-slate-500 whitespace-nowrap">Swipe or tap</span>
+        <button
+          id="mobile-journey-close-btn"
+          type="button"
+          aria-label="Close Interactive Journey and view Timeline"
+          class="min-h-[38px] px-2.5 -mr-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition-colors flex items-center gap-1 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+        >
+          <i class="ph-bold ph-x text-xs" aria-hidden="true"></i>
+          <span>View Timeline</span>
+        </button>
       </div>
 
-      <!-- Company Station Selector Tabs -->
+      <!-- 2. Miniature Visual Stage (Top Theater Box) -->
       <div
-        id="mobile-journey-stations"
-        class="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-1"
-        role="tablist"
-        aria-label="Career stations"
+        id="mobile-journey-stage"
+        class="relative w-full h-[244px] bg-slate-950 overflow-hidden select-none border-b border-slate-800/80"
       >
-        {journeyModel.stations.map((station) => (
-          <button
-            type="button"
-            class="mobile-station-btn min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
-            data-mobile-station-index={station.index}
-            data-active={station.index === 0 ? 'true' : 'false'}
-          >
-            {station.company}
-          </button>
-        ))}
-      </div>
+        <!-- Subtle Coordinate Grid -->
+        <div class="absolute inset-0 bg-[linear-gradient(to_right,#1e293b20_1px,transparent_1px),linear-gradient(to_bottom,#1e293b20_1px,transparent_1px)] bg-[size:32px_32px] pointer-events-none"></div>
 
-      <!-- Active Beat Card (Touch-Swipeable) -->
-      <div
-        id="mobile-journey-card"
-        class="relative rounded-xl bg-slate-900/90 border border-slate-700/75 p-4 min-h-[168px] flex flex-col justify-between overflow-hidden"
-      >
-        <div class="absolute top-0 left-0 right-0 h-[2px] bg-slate-800 overflow-hidden">
+        <!-- Gentle Curved Mini Career Road SVG -->
+        <svg
+          id="mobile-svg-canvas"
+          width="360"
+          height="244"
+          viewBox="0 0 360 244"
+          class="absolute inset-0 w-full h-full pointer-events-none"
+          aria-hidden="true"
+        >
+          <defs>
+            <linearGradient id="mobile-route-body-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#164e63" />
+              <stop offset="50%" stop-color="#155e75" />
+              <stop offset="100%" stop-color="#115e59" />
+            </linearGradient>
+            <linearGradient id="mobile-route-lane-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#38bdf8" />
+              <stop offset="55%" stop-color="#2dd4bf" />
+              <stop offset="100%" stop-color="#5eead4" />
+            </linearGradient>
+          </defs>
+          <path id="mobile-route-shadow" fill="none" stroke="rgba(2, 6, 23, 0.85)" stroke-width="26" stroke-linecap="round" transform="translate(0, 5)" />
+          <path id="mobile-route-body" fill="none" stroke="url(#mobile-route-body-grad)" stroke-width="20" stroke-linecap="round" />
+          <path id="mobile-route-lane" fill="none" stroke="url(#mobile-route-lane-grad)" stroke-width="10" stroke-linecap="round" opacity="0.55" />
+          <path id="mobile-route-dash" fill="none" stroke="rgba(224, 242, 254, 0.28)" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="2 10" />
+          <path id="mobile-route-active" fill="none" stroke="rgba(240, 253, 250, 0.92)" stroke-width="3" stroke-linecap="round" />
+          <g id="mobile-road-station-nodes"></g>
+        </svg>
+
+        <!-- Articulated Side-Profile Walker + Upright Overhead Callout -->
+        <div
+          id="mobile-journey-avatar"
+          class="absolute top-0 left-0 w-11 h-14 z-20 flex items-center justify-center pointer-events-none"
+          style="offset-path: path('M0,0'); offset-distance: 0%; offset-rotate: 0deg; margin-top: -22px;"
+        >
+          <!-- Overhead Story Callout (Sibling of SVG so facing-left never mirrors text) -->
           <div
-            id="mobile-journey-progress-fill"
-            class="h-full bg-gradient-to-r from-cyan-400 to-brand-400 origin-left transition-transform duration-300"
-            style="transform: scaleX(0);"
-          ></div>
+            id="mobile-overhead-callout"
+            class="mobile-overhead-callout pointer-events-auto"
+            role="status"
+            aria-live="polite"
+          >
+            <div class="relative w-[min(292px,calc(100vw-4rem))] rounded-xl bg-slate-900/95 border border-slate-700/80 shadow-[0_12px_32px_rgba(2,6,23,0.75)] backdrop-blur-xl px-3.5 py-2.5 text-left overflow-hidden">
+              <div class="absolute top-0 left-0 right-0 h-[2px] bg-slate-800 overflow-hidden">
+                <div
+                  id="mobile-callout-progress-fill"
+                  class="h-full bg-gradient-to-r from-cyan-400 to-brand-400 origin-left"
+                  style="transform: scaleX(0);"
+                ></div>
+              </div>
+
+              <div id="mobile-callout-body" class="callout-body">
+                <div class="flex items-center justify-between gap-2 text-[10.5px] font-medium">
+                  <div class="flex items-center gap-1 min-w-0">
+                    <span id="mobile-callout-company" class="font-bold text-brand-400 whitespace-nowrap shrink-0">
+                      {firstBeat?.company ?? ''}
+                    </span>
+                    <span aria-hidden="true" class="text-slate-500">·</span>
+                    <span id="mobile-callout-badge" class="text-slate-300 tabular-nums truncate">
+                      {firstBeat?.badgeLabel ?? ''}
+                    </span>
+                  </div>
+                  <div id="mobile-callout-dots" class="flex items-center gap-1 shrink-0" aria-hidden="true"></div>
+                </div>
+
+                <p
+                  id="mobile-callout-text"
+                  class="mt-1 text-[12.5px] leading-snug text-slate-100 font-medium line-clamp-3"
+                >
+                  {firstBeat?.text ?? ''}
+                </p>
+
+                <div
+                  id="mobile-callout-present-footer"
+                  class="hidden mt-2 pt-2 border-t border-slate-800 flex items-center justify-between gap-2"
+                >
+                  <span class="text-[10.5px] text-slate-400 tabular-nums truncate">
+                    {journeyModel.totalYearsSpan}+ yrs · {journeyModel.currentRoleSummary.totalRoles} roles · {journeyModel.currentRoleSummary.totalSkills} skills
+                  </span>
+                  <button
+                    id="mobile-callout-replay-btn"
+                    type="button"
+                    class="px-2.5 py-1 rounded-md bg-brand-500 text-slate-950 font-bold text-[11px] flex items-center gap-1 whitespace-nowrap shrink-0"
+                  >
+                    <i class="ph-bold ph-arrow-counter-clockwise text-[10px]" aria-hidden="true"></i>
+                    <span>Replay</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div class="mobile-callout-stem" aria-hidden="true"></div>
+          </div>
+
+          <!-- Articulated Side-Profile SVG Walker -->
+          <svg
+            viewBox="0 0 64 80"
+            class="w-full h-full overflow-visible mobile-avatar-svg pointer-events-none"
+            role="img"
+            aria-label="Career journey traveler"
+          >
+            <ellipse cx="32" cy="75" rx="14.5" ry="3.6" fill="rgba(2, 6, 23, 0.56)" class="char-shadow" />
+            <g class="char-leg-far">
+              <path d="M 27.6 48.5 L 33.8 48.5 L 33 67.2 Q 30.8 68 28.4 67.2 Z" fill="#1e293b" />
+              <path d="M 27.6 66.2 C 29.8 65.8, 32.8 66, 34.4 67.2 L 38.6 69.1 C 39.6 69.6, 39.7 71.1, 38.7 71.6 L 27.8 71.6 C 27 71.4, 27 67, 27.6 66.2 Z" fill="#0f172a" />
+              <path d="M 27.6 70.9 L 38.9 70.9" stroke="#334155" stroke-width="1.3" stroke-linecap="round" />
+            </g>
+            <g class="char-arm-far">
+              <path d="M 29.4 30.5 C 31.2 29.8, 33.5 30.5, 33.8 32.5 L 34.6 40.5 C 34.8 42.5, 34.2 44.5, 33.4 45.8 L 29.8 45.5 C 29.6 43.5, 29.2 38.5, 29 33 C 28.9 31.6, 29 30.8, 29.4 30.5 Z" fill="#1e293b" />
+              <circle cx="31.8" cy="47.3" r="2.2" fill="#b89378" />
+            </g>
+            <g class="char-upper-body">
+              <!-- Compact Tech Backpack -->
+              <path d="M 22.8 29 C 19.8 29.2, 17.6 31.6, 17.4 34.8 L 16.9 43.8 C 16.8 46.2, 18.6 47.8, 21.2 48 L 25.4 48 L 25.8 29 Z" fill="#0f172a" stroke="#1e293b" stroke-width="0.9" />
+              <path d="M 18.5 36.2 C 19.8 35.8, 21.8 35.8, 23.6 36.2 L 23.4 45 C 21.6 45.3, 19.7 45.2, 18.4 44.6 Z" fill="#1e293b" />
+              <line x1="18.6" y1="36.2" x2="23.4" y2="36.2" stroke="#14b8a6" stroke-width="1.4" stroke-linecap="round" />
+              <!-- Jacket Torso & Collar -->
+              <path d="M 24.4 29.6 C 24.8 27.6, 27.2 26.5, 31.2 26.6 C 34.8 26.7, 37.6 28, 38.6 30.8 L 39.2 47.2 C 39.2 48.6, 38 49.6, 36.4 49.6 L 26.2 49.6 C 24.8 49.6, 24 48.4, 24 47 Z" fill="#334155" />
+              <path d="M 32.8 26.9 C 35.8 27.4, 37.8 28.6, 38.6 30.8 L 39.2 47.2 C 39.2 48.6, 38 49.6, 36.4 49.6 L 33.4 49.6 L 33.8 32 Z" fill="#1e293b" />
+              <!-- Teal Collar / Placket Accent -->
+              <path d="M 29.4 26.4 L 35.2 27.2 L 36.6 30.2 L 33 30.4 Z" fill="#0f766e" />
+              <line x1="35.3" y1="30.2" x2="35.6" y2="48.5" stroke="#2dd4bf" stroke-width="1.7" stroke-linecap="round" />
+              <!-- Backpack Strap -->
+              <path d="M 27.2 27.4 C 28.6 31.5, 28.8 36.5, 27.6 41.2" fill="none" stroke="#0f172a" stroke-width="2.1" stroke-linecap="round" />
+              <!-- Neck -->
+              <path d="M 29.2 22.8 L 34.2 22.8 L 34.6 27.2 Q 31.6 28.6 28.8 26.8 Z" fill="#d9b498" />
+              <!-- Head (Side Profile Facing Right) -->
+              <path d="M 23.8 16.8 C 23.8 11.2, 27.8 7.8, 33.4 8.2 C 37.8 8.5, 40.3 11.6, 40.4 15 C 40.5 16.3, 41.6 17.6, 41.4 18.4 C 41.2 19, 40.2 19.2, 40 19.8 C 39.8 20.6, 39.9 21.8, 39.1 22.6 C 38 23.7, 35.6 24.4, 32.6 24.2 C 27.4 23.8, 23.8 21.1, 23.8 16.8 Z" fill="#e6c3a5" />
+              <!-- Subtle Ear -->
+              <path d="M 27.6 16.2 C 26.6 16.1, 26.4 18.6, 27.8 18.9" fill="#d9b498" stroke="#c09576" stroke-width="0.8" stroke-linecap="round" />
+              <!-- Modern Swept Hair Contour -->
+              <path d="M 23.4 17.8 C 22.2 11.8, 25.8 7.2, 32.8 6.8 C 36.8 6.6, 40.4 8.4, 41.4 11.4 C 39.4 10.6, 36.6 10.6, 33.8 11.4 C 30.8 12.2, 29.2 13.8, 28.4 16.2 C 27.6 15.2, 26 15.2, 25.6 16.8 L 25.6 19.6 C 24.5 19.5, 23.7 18.8, 23.4 17.8 Z" fill="#0f172a" />
+              <path d="M 29.2 8.9 C 32.2 7.8, 36 8, 38.6 9.3" fill="none" stroke="#334155" stroke-width="1.2" stroke-linecap="round" />
+              <!-- Minimal Engineer Glasses -->
+              <path d="M 28.6 15.6 L 35.6 15.3" stroke="#0f172a" stroke-width="1.2" stroke-linecap="round" />
+              <rect x="35.6" y="13.8" width="5.2" height="3.6" rx="1.2" fill="rgba(45, 212, 191, 0.28)" stroke="#0f172a" stroke-width="1.15" />
+              <line x1="36.6" y1="14.9" x2="38.2" y2="14.9" stroke="rgba(224, 242, 254, 0.7)" stroke-width="0.9" stroke-linecap="round" />
+            </g>
+            <g class="char-leg-near">
+              <path d="M 28.2 48.5 L 35 48.5 L 33.8 67.6 Q 31.2 68.4 28.8 67.6 Z" fill="#475569" />
+              <path d="M 28.2 48.5 L 30.8 48.5 L 30.4 67.8 L 28.8 67.6 Z" fill="#334155" />
+              <path d="M 28 66.5 C 30.4 66, 33.4 66.2, 35.2 67.6 L 39.8 69.3 C 40.9 69.7, 41 71.4, 39.8 71.9 L 28.2 71.9 C 27.3 71.6, 27.3 67.2, 28 66.5 Z" fill="#0f172a" />
+              <path d="M 28.6 67.1 L 32.8 67" stroke="#64748b" stroke-width="1.1" stroke-linecap="round" />
+              <path d="M 28.2 71.1 L 39.6 71.1" stroke="#2dd4bf" stroke-width="1.7" stroke-linecap="round" />
+              <path d="M 37.8 69.6 L 39.8 70.1" stroke="#cbd5e1" stroke-width="0.9" stroke-linecap="round" />
+            </g>
+            <g class="char-arm-near">
+              <path d="M 28.8 30.2 C 30.6 29.2, 33.4 29.8, 33.9 32 L 35 40.2 C 35.2 42.2, 34.8 44.4, 33.8 46 L 29.6 45.6 C 29.2 43.2, 28.8 38.2, 28.4 33 C 28.3 31.6, 28.4 30.6, 28.8 30.2 Z" fill="#334155" />
+              <path d="M 32.2 31.5 C 32.9 34.6, 33.3 38.6, 33.1 42.5" fill="none" stroke="#475569" stroke-width="1.3" stroke-linecap="round" />
+              <line x1="29.8" y1="45" x2="33.8" y2="45.3" stroke="#14b8a6" stroke-width="1.3" stroke-linecap="round" />
+              <circle cx="31.7" cy="47.8" r="2.45" fill="#e6c3a5" />
+            </g>
+          </svg>
         </div>
 
-        <div class="space-y-2">
-          <div class="flex items-center gap-1.5 text-xs text-slate-400 tabular-nums">
-            <span id="mobile-journey-company" class="font-bold text-brand-400">
-              {firstBeat?.company ?? ''}
-            </span>
-            <span aria-hidden="true">·</span>
-            <span id="mobile-journey-badge" class="text-slate-300">
-              {firstBeat?.badgeLabel ?? ''}
+        <!-- Compact Road Label Pill Beneath Path -->
+        <div class="absolute bottom-2 left-0 right-0 flex justify-center pointer-events-none z-10 px-3">
+          <div class="px-2.5 py-0.5 rounded-full bg-slate-900/90 border border-slate-700/75 text-[10.5px] font-medium text-slate-300 tabular-nums truncate max-w-full shadow-md">
+            <span id="mobile-road-label">
+              {firstStation ? `${firstStation.company} · ${firstStation.period}` : ''}
             </span>
           </div>
-          <p id="mobile-journey-text" class="text-sm leading-relaxed text-slate-100 font-medium">
-            {firstBeat?.text ?? ''}
+        </div>
+      </div>
+
+      <!-- Lower Interactive Deck -->
+      <div class="p-4 space-y-3.5">
+        <!-- 3. Active Role Context Card (Swipeable) -->
+        <div
+          id="mobile-role-card"
+          class="rounded-xl bg-slate-900/90 border border-slate-800 p-3.5 space-y-1.5"
+        >
+          <div class="flex items-start justify-between gap-2">
+            <h4 id="mobile-role-title" class="text-[15px] font-bold text-white leading-snug">
+              {firstStation?.role ?? ''}
+            </h4>
+            <span class="text-[10.5px] text-slate-500 whitespace-nowrap shrink-0 mt-0.5">
+              Swipe to step
+            </span>
+          </div>
+          <div id="mobile-role-meta" class="text-xs text-slate-400 tabular-nums flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span>{firstStation?.company ?? ''}</span>
+            <span aria-hidden="true">·</span>
+            <span>{firstStation?.period ?? ''}</span>
+            {firstStation?.location && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{firstStation.location}</span>
+              </>
+            )}
+          </div>
+          <p
+            id="mobile-role-project"
+            class="text-xs leading-relaxed text-slate-300 pt-1 line-clamp-2"
+          >
+            {firstStation?.project ?? ''}
           </p>
         </div>
 
-        <div
-          id="mobile-journey-present-footer"
-          class="hidden mt-4 pt-3 border-t border-slate-800 flex items-center justify-between gap-2"
-        >
-          <span class="text-xs text-slate-400 tabular-nums">
-            {journeyModel.totalYearsSpan}+ yrs · {journeyModel.currentRoleSummary.totalRoles} roles · {journeyModel.currentRoleSummary.totalSkills} skills
-          </span>
-          <button
-            id="mobile-journey-replay-btn"
-            type="button"
-            class="min-h-[38px] px-3 py-1.5 rounded-lg bg-brand-500 text-slate-950 font-bold text-xs flex items-center gap-1.5 whitespace-nowrap shrink-0"
+        <!-- 4. Piecewise Synchronized Year Timeline & Scrubber -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="text-slate-400 font-medium">Timeline</span>
+            <span id="mobile-journey-date" class="font-bold text-brand-400 tabular-nums">
+              {firstStation?.startDateLabel ?? ''}
+            </span>
+          </div>
+
+          <div
+            id="mobile-journey-scrubber"
+            class="mobile-scrubber relative h-8 flex items-center cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400 rounded-md"
+            role="slider"
+            tabindex="0"
+            aria-label="Career journey timeline scrubber"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
           >
-            <i class="ph-bold ph-arrow-counter-clockwise text-xs" aria-hidden="true"></i>
-            <span>Replay</span>
+            <div class="relative h-2 w-full bg-slate-800 rounded-full overflow-hidden">
+              <div
+                id="mobile-scrubber-fill"
+                class="h-full bg-gradient-to-r from-cyan-500 to-brand-500 rounded-full pointer-events-none"
+                style="width: 0%;"
+              ></div>
+            </div>
+            <div
+              id="mobile-scrubber-thumb"
+              class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-cyan-300 border-2 border-slate-950 shadow-[0_0_12px_rgba(45,212,191,0.55)] pointer-events-none"
+              style="left: 0%;"
+            ></div>
+            <div id="mobile-scrubber-dots" class="absolute inset-0 pointer-events-none"></div>
+          </div>
+
+          <!-- Station Year Ticks -->
+          <div id="mobile-year-ticks" class="relative h-5 w-full">
+            {mobileTickLabels.map((tick, idx) => (
+              <button
+                type="button"
+                class={`mobile-tick-btn absolute top-0 text-[10px] font-semibold tabular-nums whitespace-nowrap px-0.5 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400 rounded ${
+                  idx === 0
+                    ? 'translate-x-0 text-left'
+                    : idx === mobileTickLabels.length - 1
+                      ? '-translate-x-full text-right'
+                      : '-translate-x-1/2 text-center'
+                }`}
+                style={`left: ${tick.pct.toFixed(2)}%;`}
+                data-mobile-tick-index={tick.index}
+                data-state={idx === 0 ? 'active' : 'upcoming'}
+                aria-label={`Jump to ${tick.company} (${tick.label})`}
+              >
+                {tick.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <!-- 5. Understated Playback Controls (>= 44px touch targets) -->
+        <div class="grid grid-cols-[auto_1fr_auto] items-center gap-2">
+          <button
+            id="mobile-journey-prev-btn"
+            type="button"
+            aria-label="Previous highlight"
+            class="min-h-[44px] min-w-[76px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-100 font-semibold text-xs flex items-center justify-center gap-1 transition-colors disabled:opacity-40 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          >
+            <i class="ph-bold ph-caret-left" aria-hidden="true"></i>
+            <span>Prev</span>
+          </button>
+
+          <button
+            id="mobile-journey-play-btn"
+            type="button"
+            aria-label="Pause Journey"
+            class="min-h-[44px] px-4 rounded-xl bg-brand-500 hover:bg-brand-400 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          >
+            <i id="mobile-journey-play-icon" class="ph-fill ph-pause" aria-hidden="true"></i>
+            <span id="mobile-journey-play-text">Pause Journey</span>
+          </button>
+
+          <button
+            id="mobile-journey-next-btn"
+            type="button"
+            aria-label="Next highlight"
+            class="min-h-[44px] min-w-[76px] px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-100 font-semibold text-xs flex items-center justify-center gap-1 transition-colors disabled:opacity-40 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
+          >
+            <span>Next</span>
+            <i class="ph-bold ph-caret-right" aria-hidden="true"></i>
           </button>
         </div>
-      </div>
 
-      <!-- Mobile Touch Controls (>= 44px touch targets) -->
-      <div class="flex items-center justify-between gap-2.5">
-        <button
-          id="mobile-journey-prev-btn"
-          type="button"
-          aria-label="Previous highlight"
-          class="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 font-semibold text-xs flex items-center justify-center gap-1 disabled:opacity-40"
-        >
-          <i class="ph-bold ph-caret-left" aria-hidden="true"></i>
-          <span>Prev</span>
-        </button>
-
-        <button
-          id="mobile-journey-play-btn"
-          type="button"
-          aria-label="Auto-play Journey"
-          class="flex-1 min-h-[44px] px-4 rounded-xl bg-brand-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap"
-        >
-          <i id="mobile-journey-play-icon" class="ph-fill ph-play" aria-hidden="true"></i>
-          <span id="mobile-journey-play-text">Auto-Play</span>
-        </button>
-
-        <button
-          id="mobile-journey-next-btn"
-          type="button"
-          aria-label="Next highlight"
-          class="min-h-[44px] min-w-[44px] px-3 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 font-semibold text-xs flex items-center justify-center gap-1 disabled:opacity-40"
-        >
-          <span>Next</span>
-          <i class="ph-bold ph-caret-right" aria-hidden="true"></i>
-        </button>
-      </div>
-
-      <!-- Mobile Synchronized Skills Unlocked Tray -->
-      <div class="rounded-xl bg-slate-900/80 border border-slate-800 px-3 py-2.5 space-y-2">
-        <div class="flex items-center justify-between text-xs">
-          <span class="font-semibold text-slate-300 flex items-center gap-1.5">
-            <i class="ph-fill ph-lightning text-emerald-400" aria-hidden="true"></i>
-            <span>Skills Unlocked</span>
-          </span>
-          <span id="mobile-journey-skills-count" class="tabular-nums font-bold text-emerald-300">
-            0 / {journeyModel.allUniqueSkills.length}
-          </span>
-        </div>
-        <div
-          id="mobile-journey-collected-skills"
-          class="flex items-center gap-1.5 overflow-x-auto hide-scrollbar min-h-[24px]"
-        >
-          <span class="text-xs text-slate-500 whitespace-nowrap">
-            Step through roles to unlock skills
-          </span>
+        <!-- 6. Progressive Skills Unlocked Tray -->
+        <div class="rounded-xl bg-slate-900/80 border border-slate-800 px-3 py-2.5 space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-semibold text-slate-300 flex items-center gap-1.5">
+              <i class="ph-fill ph-lightning text-emerald-400" aria-hidden="true"></i>
+              <span>Skills Unlocked</span>
+            </span>
+            <span id="mobile-journey-skills-count" class="tabular-nums font-bold text-emerald-300">
+              0 / {journeyModel.allUniqueSkills.length}
+            </span>
+          </div>
+          <div
+            id="mobile-journey-collected-skills"
+            class="flex items-center gap-1.5 overflow-x-auto hide-scrollbar min-h-[24px]"
+            aria-live="polite"
+          >
+            <span class="text-xs text-slate-500 whitespace-nowrap">
+              Follow along each role to unlock skills progressively
+            </span>
+          </div>
         </div>
       </div>
     </div>
@@ -849,16 +1088,50 @@ const firstBeat = journeyModel.orderedBeats[0];
     will-change: left;
   }
 
-  /* Mobile Station Tabs */
-  .mobile-station-btn[data-active="true"] {
-    background: rgba(20, 184, 166, 0.16);
-    border-color: rgba(45, 212, 191, 0.65);
-    color: #5eead4;
+  /* Mobile Guided Storyteller */
+  .mobile-overhead-callout {
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(calc(-50% + var(--mobile-callout-shift-x, 0px)));
+    z-index: 30;
+    will-change: transform;
   }
-  .mobile-station-btn[data-active="false"] {
-    background: rgba(15, 23, 42, 0.85);
-    border-color: rgba(51, 65, 85, 0.8);
-    color: #94a3b8;
+  .mobile-callout-stem {
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    width: 2px;
+    height: 10px;
+    transform: translateX(calc(-50% - var(--mobile-callout-stem-offset, 0px)));
+    background: linear-gradient(to bottom, rgba(45, 212, 191, 0.85), rgba(45, 212, 191, 0.08));
+    pointer-events: none;
+  }
+  .mobile-scrubber {
+    touch-action: none;
+  }
+  .mobile-tick-btn[data-state="upcoming"] {
+    color: #64748b;
+  }
+  .mobile-tick-btn[data-state="completed"] {
+    color: #99f6e4;
+  }
+  .mobile-tick-btn[data-state="active"] {
+    color: #38bdf8;
+  }
+  .mobile-beat-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 9999px;
+    background: rgba(100, 116, 139, 0.5);
+    transition: background-color 180ms ease, transform 180ms ease;
+  }
+  .mobile-beat-dot.is-active {
+    background: #2dd4bf;
+    transform: scale(1.25);
+  }
+  .mobile-beat-dot.is-done {
+    background: rgba(45, 212, 191, 0.55);
   }
 
   /* Collected Skills Tray chip entrance */
@@ -897,12 +1170,14 @@ const firstBeat = journeyModel.orderedBeats[0];
   }
 
   /* Articulated Side-Profile Walk Cycle (SVG-only flip so callout never mirrors) */
-  .journey-avatar-svg {
+  .journey-avatar-svg,
+  .mobile-avatar-svg {
     transform-origin: center center;
     transition: transform 180ms ease;
     filter: drop-shadow(0 8px 10px rgba(0, 0, 0, 0.45));
   }
-  .facing-left .journey-avatar-svg {
+  .facing-left .journey-avatar-svg,
+  .facing-left .mobile-avatar-svg {
     transform: scaleX(-1);
   }
   .char-upper-body {
@@ -986,11 +1261,14 @@ const firstBeat = journeyModel.orderedBeats[0];
 
   @media (prefers-reduced-motion: reduce) {
     #desktop-journey-container,
+    #mobile-journey-container,
     .station-landmark,
     .station-label,
     .callout-body,
     .tray-skill-chip,
     .journey-time-marker,
+    .mobile-tick-btn,
+    .mobile-beat-dot,
     #journey-progress-bar {
       transition: none !important;
       animation: none !important;
@@ -1010,6 +1288,8 @@ const firstBeat = journeyModel.orderedBeats[0];
 <script>
   import {
     clamp,
+    computeCanonicalStationProgress,
+    computeMiniRoadGeometry,
     computeRoadGeometry,
     computeYearTickPlacements,
     evaluateWalkSnapshot,
@@ -1018,6 +1298,7 @@ const firstBeat = journeyModel.orderedBeats[0];
     type CareerBeat,
     type CareerJourneyModel,
     type CareerLayoutGeometry,
+    type MiniRoadGeometry,
     type RoadPoint,
   } from '../lib/careerTimeline';
 
@@ -1030,6 +1311,18 @@ const firstBeat = journeyModel.orderedBeats[0];
     | 'paused'
     | 'completed';
 
+  declare global {
+    interface Window {
+      journeyController?: {
+        play: () => void;
+        pause: () => void;
+        prev: () => void;
+        next: () => void;
+        goTo: (index: number) => void;
+      };
+    }
+  }
+
   function initCareerJourney(): void {
     const dataScript = document.getElementById('career-journey-data');
     if (!dataScript?.textContent) return;
@@ -1038,11 +1331,14 @@ const firstBeat = journeyModel.orderedBeats[0];
     if (!model.stations.length || !model.orderedBeats.length) return;
 
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const desktopMediaQuery = window.matchMedia('(min-width: 768px)');
 
-    // Cached DOM references (never queried inside rAF)
+    // Shared & toggle DOM references
     const toggleBtn = document.getElementById('toggle-timeline-btn') as HTMLButtonElement | null;
     const timelineWrapper = document.getElementById('mobile-timeline-wrapper');
     const interactiveWrapper = document.getElementById('journey-interactive-wrapper');
+
+    // Desktop DOM references (never queried inside rAF)
     const desktopContainer = document.getElementById('desktop-journey-container');
     const journeyViewport = document.getElementById('journey-viewport');
     const world = document.getElementById('journey-world') as HTMLElement | null;
@@ -1096,16 +1392,44 @@ const firstBeat = journeyModel.orderedBeats[0];
       if (Number.isFinite(year)) timeMarkerByYear.set(year, marker);
     });
 
-    // Mobile touch-stepper DOM references
-    const mobileCard = document.getElementById('mobile-journey-card');
-    const mobileStepCounter = document.getElementById('mobile-journey-step-counter');
+    // Mobile Guided Career Storyteller DOM references
+    const mobileCloseBtn = document.getElementById('mobile-journey-close-btn') as HTMLButtonElement | null;
+    const mobileStationCounter = document.getElementById('mobile-station-counter');
+    const mobileHeaderCompany = document.getElementById('mobile-header-company');
+    const mobileStage = document.getElementById('mobile-journey-stage') as HTMLElement | null;
+    const mobileSvgCanvas = document.getElementById('mobile-svg-canvas') as SVGSVGElement | null;
+    const mobileRouteShadow = document.getElementById('mobile-route-shadow') as SVGPathElement | null;
+    const mobileRouteBody = document.getElementById('mobile-route-body') as SVGPathElement | null;
+    const mobileRouteLane = document.getElementById('mobile-route-lane') as SVGPathElement | null;
+    const mobileRouteDash = document.getElementById('mobile-route-dash') as SVGPathElement | null;
+    const mobileRouteActive = document.getElementById('mobile-route-active') as SVGPathElement | null;
+    const mobileRoadStationNodes = document.getElementById('mobile-road-station-nodes') as SVGGElement | null;
+    const mobileAvatar = document.getElementById('mobile-journey-avatar') as HTMLElement | null;
+    const mobileOverheadCallout = document.getElementById('mobile-overhead-callout') as HTMLElement | null;
+    const mobileCalloutBody = document.getElementById('mobile-callout-body') as HTMLElement | null;
+    const mobileCalloutCompany = document.getElementById('mobile-callout-company');
+    const mobileCalloutBadge = document.getElementById('mobile-callout-badge');
+    const mobileCalloutDots = document.getElementById('mobile-callout-dots');
+    const mobileCalloutText = document.getElementById('mobile-callout-text');
+    const mobileCalloutProgressFill = document.getElementById('mobile-callout-progress-fill') as HTMLElement | null;
+    const mobileCalloutPresentFooter = document.getElementById('mobile-callout-present-footer');
+    const mobileCalloutReplayBtn = document.getElementById('mobile-callout-replay-btn') as HTMLButtonElement | null;
+    const mobileRoadLabel = document.getElementById('mobile-road-label');
+
+    const mobileRoleCard = document.getElementById('mobile-role-card');
+    const mobileRoleTitle = document.getElementById('mobile-role-title');
+    const mobileRoleMeta = document.getElementById('mobile-role-meta');
+    const mobileRoleProject = document.getElementById('mobile-role-project');
+
     const mobileDateEl = document.getElementById('mobile-journey-date');
-    const mobileCompanyEl = document.getElementById('mobile-journey-company');
-    const mobileBadgeEl = document.getElementById('mobile-journey-badge');
-    const mobileTextEl = document.getElementById('mobile-journey-text');
-    const mobileProgressFill = document.getElementById('mobile-journey-progress-fill') as HTMLElement | null;
-    const mobilePresentFooter = document.getElementById('mobile-journey-present-footer');
-    const mobileReplayBtn = document.getElementById('mobile-journey-replay-btn') as HTMLButtonElement | null;
+    const mobileScrubber = document.getElementById('mobile-journey-scrubber');
+    const mobileScrubberFill = document.getElementById('mobile-scrubber-fill') as HTMLElement | null;
+    const mobileScrubberThumb = document.getElementById('mobile-scrubber-thumb') as HTMLElement | null;
+    const mobileScrubberDots = document.getElementById('mobile-scrubber-dots');
+    const mobileTickButtons = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('.mobile-tick-btn')
+    );
+
     const mobilePrevBtn = document.getElementById('mobile-journey-prev-btn') as HTMLButtonElement | null;
     const mobileNextBtn = document.getElementById('mobile-journey-next-btn') as HTMLButtonElement | null;
     const mobilePlayBtn = document.getElementById('mobile-journey-play-btn') as HTMLButtonElement | null;
@@ -1113,23 +1437,27 @@ const firstBeat = journeyModel.orderedBeats[0];
     const mobilePlayText = document.getElementById('mobile-journey-play-text');
     const mobileSkillsCountEl = document.getElementById('mobile-journey-skills-count');
     const mobileSkillsContainer = document.getElementById('mobile-journey-collected-skills');
-    const mobileStationButtons = Array.from(
-      document.querySelectorAll<HTMLButtonElement>('.mobile-station-btn')
-    );
 
-    // Geometry & Cached Layout Metrics
+    // Canonical piecewise station progress (shared seamlessly across mobile & desktop)
+    const canonicalStationProgress = computeCanonicalStationProgress(model);
+    let stationProgress: number[] = [...canonicalStationProgress];
+
+    // Desktop geometry & cached metrics
     let layout: CareerLayoutGeometry = computeRoadGeometry(model, 1000, 640);
     let routeLength = 0;
-    let stationProgress: number[] = model.stations.map((_, idx) =>
-      model.stations.length <= 1 ? 0 : idx / (model.stations.length - 1)
-    );
     let cachedCalloutHalfWidth = 188;
     let scrubberDots: HTMLElement[] = [];
 
-    // Continuous Walk State Machine
+    // Mobile mini-stage geometry & cached metrics
+    let miniLayout: MiniRoadGeometry = computeMiniRoadGeometry(360, 244);
+    let mobileRouteLength = 0;
+    let cachedMobileCalloutHalfWidth = 146;
+    let mobileRoadNodeCircles: SVGCircleElement[] = [];
+    let mobileScrubberDotEls: HTMLElement[] = [];
+
+    // Single Unified Continuous Walk State Machine
     const STATION_INTRO_MS = 1200;
     const STATION_DWELL_MS = 1600;
-    const MOBILE_AUTO_MS = 4200;
     const TRAIL_POOL_SIZE = 14;
     const TRAIL_STEP_SPACING_PX = 28;
 
@@ -1140,6 +1468,7 @@ const firstBeat = journeyModel.orderedBeats[0];
     let hoverPaused = false;
     let resumeAfterSeek = false;
     let dwellRemainingMs = 0;
+    let isMobileDragging = false;
 
     let seekStartProgress = 0;
     let seekTargetProgress = 0;
@@ -1149,23 +1478,38 @@ const firstBeat = journeyModel.orderedBeats[0];
     let mainRafId: number | null = null;
     let lastFrameTime = 0;
     let calloutSwapTimer: number | null = null;
-    let mobileAutoInterval: number | null = null;
+    let mobileCalloutSwapTimer: number | null = null;
 
     // Dirty-checking caches so rAF never thrashes DOM
     let lastBeatId = '';
+    let lastMobileBeatId = '';
     let lastFormattedDate = '';
+    let lastMobileDate = '';
     let lastActiveYear = -1;
     let lastActiveStationIdx = -1;
+    let lastMobileStationIdx = -1;
     let lastSkillsKey = '';
     let lastMobileSkillsKey = '';
 
-    // Footstep Trail Pool
+    // Footstep Trail Pool (Desktop)
     const trailPool: SVGGElement[] = [];
     let trailPoolCursor = 0;
     let lastTrailArcLen = -999;
 
     function isDesktopViewport(): boolean {
-      return window.matchMedia('(min-width: 768px)').matches;
+      return desktopMediaQuery.matches;
+    }
+
+    function invalidateRenderCaches(): void {
+      lastBeatId = '';
+      lastMobileBeatId = '';
+      lastFormattedDate = '';
+      lastMobileDate = '';
+      lastActiveYear = -1;
+      lastActiveStationIdx = -1;
+      lastMobileStationIdx = -1;
+      lastSkillsKey = '';
+      lastMobileSkillsKey = '';
     }
 
     function initTrailPool(): void {
@@ -1344,9 +1688,80 @@ const firstBeat = journeyModel.orderedBeats[0];
 
       positionYearTicks();
       renderScrubberStationNodes();
-
-      // Cache callout half width once per layout resize (never inside rAF)
       cachedCalloutHalfWidth = layout.viewportWidth >= 640 ? 188 : 166;
+    }
+
+    function applyMobileStageLayout(measuredWidth: number, measuredHeight: number): void {
+      stationProgress = [...canonicalStationProgress];
+      miniLayout = computeMiniRoadGeometry(measuredWidth, measuredHeight);
+
+      if (mobileSvgCanvas) {
+        mobileSvgCanvas.setAttribute('width', String(miniLayout.viewportWidth));
+        mobileSvgCanvas.setAttribute('height', String(miniLayout.routeHeight));
+        mobileSvgCanvas.setAttribute(
+          'viewBox',
+          `0 0 ${miniLayout.viewportWidth} ${miniLayout.routeHeight}`
+        );
+      }
+
+      [mobileRouteShadow, mobileRouteBody, mobileRouteLane, mobileRouteDash, mobileRouteActive].forEach(
+        (pathEl) => {
+          if (pathEl) pathEl.setAttribute('d', miniLayout.pathD);
+        }
+      );
+
+      if (mobileRouteActive) {
+        mobileRouteLength = mobileRouteActive.getTotalLength();
+        mobileRouteActive.style.strokeDasharray = String(mobileRouteLength);
+        mobileRouteActive.style.strokeDashoffset = String(mobileRouteLength * (1 - currentProgress));
+      }
+
+      if (mobileAvatar) {
+        mobileAvatar.style.offsetPath = `path('${miniLayout.pathD}')`;
+      }
+
+      // Render station node dots directly on the miniature curved road
+      if (mobileRoadStationNodes && mobileRouteActive && mobileRouteLength > 0) {
+        const ns = 'http://www.w3.org/2000/svg';
+        mobileRoadStationNodes.innerHTML = '';
+        mobileRoadNodeCircles = [];
+
+        model.stations.forEach((_, idx) => {
+          const sp = stationProgress[idx] ?? 0;
+          const pt = mobileRouteActive.getPointAtLength(clamp(sp, 0, 1) * mobileRouteLength);
+          const circle = document.createElementNS(ns, 'circle');
+          circle.setAttribute('cx', pt.x.toFixed(1));
+          circle.setAttribute('cy', pt.y.toFixed(1));
+          circle.setAttribute('r', idx === model.stations.length - 1 ? '5' : '4');
+          circle.setAttribute('fill', '#0f172a');
+          circle.setAttribute('stroke', '#475569');
+          circle.setAttribute('stroke-width', '2');
+          mobileRoadStationNodes.appendChild(circle);
+          mobileRoadNodeCircles.push(circle);
+        });
+      }
+
+      // Render synchronized station dots on mobile scrubber rail
+      if (mobileScrubberDots) {
+        mobileScrubberDots.innerHTML = '';
+        mobileScrubberDotEls = [];
+        model.stations.forEach((_, idx) => {
+          const dot = document.createElement('span');
+          dot.className =
+            'absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-slate-500';
+          dot.style.left = `${((stationProgress[idx] ?? 0) * 100).toFixed(2)}%`;
+          mobileScrubberDots.appendChild(dot);
+          mobileScrubberDotEls.push(dot);
+        });
+      }
+
+      mobileTickButtons.forEach((btn) => {
+        const idx = Number(btn.getAttribute('data-mobile-tick-index') ?? '0');
+        btn.style.left = `${((stationProgress[idx] ?? 0) * 100).toFixed(2)}%`;
+      });
+
+      const calloutMaxWidth = Math.min(292, Math.max(220, miniLayout.viewportWidth - 24));
+      cachedMobileCalloutHalfWidth = calloutMaxWidth / 2;
     }
 
     function updateSkillsTray(
@@ -1373,7 +1788,7 @@ const firstBeat = journeyModel.orderedBeats[0];
       if (unlockedSkills.length === 0) {
         container.innerHTML = `<span class="text-xs text-slate-500 whitespace-nowrap">${
           isMobile
-            ? 'Step through roles to unlock skills'
+            ? 'Follow along each role to unlock skills progressively'
             : 'Walk along each role to unlock skills progressively'
         }</span>`;
         return;
@@ -1428,6 +1843,59 @@ const firstBeat = journeyModel.orderedBeats[0];
       }, 110);
     }
 
+    function renderMobileBeatDots(beat: CareerBeat): void {
+      if (!mobileCalloutDots) return;
+      mobileCalloutDots.innerHTML = '';
+      if (beat.kind === 'present' || beat.segmentBeatTotal <= 0) return;
+
+      const frag = document.createDocumentFragment();
+      for (let i = 1; i <= beat.segmentBeatTotal; i++) {
+        const dot = document.createElement('span');
+        if (i < beat.segmentBeatNumber) {
+          dot.className = 'mobile-beat-dot is-done';
+        } else if (i === beat.segmentBeatNumber) {
+          dot.className = 'mobile-beat-dot is-active';
+        } else {
+          dot.className = 'mobile-beat-dot';
+        }
+        frag.appendChild(dot);
+      }
+      mobileCalloutDots.appendChild(frag);
+    }
+
+    function applyMobileOverheadBeatContent(beat: CareerBeat, animateSwap: boolean): void {
+      const writeContent = () => {
+        if (mobileCalloutCompany) mobileCalloutCompany.textContent = beat.company;
+        if (mobileCalloutBadge) {
+          mobileCalloutBadge.textContent = beat.badgeLabel;
+        }
+        if (mobileCalloutText) mobileCalloutText.textContent = beat.text;
+        if (mobileCalloutPresentFooter) {
+          mobileCalloutPresentFooter.classList.toggle('hidden', beat.kind !== 'present');
+        }
+        renderMobileBeatDots(beat);
+      };
+
+      if (!animateSwap || prefersReducedMotion || !mobileCalloutBody) {
+        writeContent();
+        mobileCalloutBody?.classList.remove('is-swapping');
+        return;
+      }
+
+      if (mobileCalloutSwapTimer !== null) {
+        window.clearTimeout(mobileCalloutSwapTimer);
+      }
+
+      mobileCalloutBody.classList.add('is-swapping');
+      mobileCalloutSwapTimer = window.setTimeout(() => {
+        writeContent();
+        requestAnimationFrame(() => {
+          mobileCalloutBody.classList.remove('is-swapping');
+        });
+        mobileCalloutSwapTimer = null;
+      }, 100);
+    }
+
     function updateStationVisuals(activeSegmentIdx: number, progress: number): void {
       const isAtPresent = progress >= 0.999;
       const effectiveStation = isAtPresent ? model.stations.length - 1 : activeSegmentIdx;
@@ -1462,6 +1930,89 @@ const firstBeat = journeyModel.orderedBeats[0];
       });
     }
 
+    function updateMobileStationVisuals(activeSegmentIdx: number, progress: number): void {
+      const isAtPresent = progress >= 0.999;
+      const effectiveStation = isAtPresent ? model.stations.length - 1 : activeSegmentIdx;
+      if (effectiveStation === lastMobileStationIdx) return;
+      lastMobileStationIdx = effectiveStation;
+
+      const station = model.stations[effectiveStation];
+      if (!station) return;
+
+      if (mobileStationCounter) {
+        mobileStationCounter.textContent = `Station ${effectiveStation + 1} of ${model.stations.length}`;
+      }
+      if (mobileHeaderCompany) {
+        mobileHeaderCompany.textContent = station.company;
+      }
+      if (mobileRoadLabel) {
+        mobileRoadLabel.textContent = station.isPresent
+          ? `Present · ${station.period}`
+          : `${station.company} · ${station.period}`;
+      }
+      if (mobileRoleTitle) {
+        mobileRoleTitle.textContent = station.role;
+      }
+      if (mobileRoleMeta) {
+        const metaParts = station.isPresent
+          ? [model.currentRoleSummary.spanLabel, station.location]
+          : [station.company, station.period, station.location];
+        mobileRoleMeta.innerHTML = '';
+        metaParts.filter(Boolean).forEach((part, idx) => {
+          if (idx > 0) {
+            const sep = document.createElement('span');
+            sep.setAttribute('aria-hidden', 'true');
+            sep.textContent = '·';
+            mobileRoleMeta.appendChild(sep);
+          }
+          const span = document.createElement('span');
+          span.textContent = String(part);
+          mobileRoleMeta.appendChild(span);
+        });
+      }
+      if (mobileRoleProject) {
+        mobileRoleProject.textContent = station.project ?? '';
+        mobileRoleProject.classList.toggle('hidden', !station.project);
+      }
+
+      mobileRoadNodeCircles.forEach((circle, idx) => {
+        if (idx < effectiveStation) {
+          circle.setAttribute('fill', '#14b8a6');
+          circle.setAttribute('stroke', '#2dd4bf');
+        } else if (idx === effectiveStation) {
+          circle.setAttribute('fill', '#38bdf8');
+          circle.setAttribute('stroke', '#e0f2fe');
+        } else {
+          circle.setAttribute('fill', '#0f172a');
+          circle.setAttribute('stroke', '#475569');
+        }
+      });
+
+      mobileScrubberDotEls.forEach((dot, idx) => {
+        if (idx < effectiveStation) {
+          dot.className =
+            'absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-brand-400';
+        } else if (idx === effectiveStation) {
+          dot.className =
+            'absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-2 h-2 rounded-full bg-cyan-300';
+        } else {
+          dot.className =
+            'absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-slate-600';
+        }
+      });
+
+      mobileTickButtons.forEach((btn) => {
+        const idx = Number(btn.getAttribute('data-mobile-tick-index') ?? '0');
+        if (idx < effectiveStation) {
+          btn.setAttribute('data-state', 'completed');
+        } else if (idx === effectiveStation) {
+          btn.setAttribute('data-state', 'active');
+        } else {
+          btn.setAttribute('data-state', 'upcoming');
+        }
+      });
+    }
+
     function updateYearAxisVisuals(activeYear: number): void {
       if (activeYear === lastActiveYear) return;
       lastActiveYear = activeYear;
@@ -1477,6 +2028,32 @@ const firstBeat = journeyModel.orderedBeats[0];
       });
     }
 
+    function syncButtonState(
+      btn: HTMLButtonElement | null,
+      iconEl: Element | null,
+      textEl: Element | null,
+      isActivePlayback: boolean
+    ): void {
+      if (!btn || !iconEl || !textEl) return;
+      if (playbackState === 'completed') {
+        textEl.textContent = 'Replay Journey';
+        iconEl.className = 'ph-bold ph-arrow-counter-clockwise';
+        btn.setAttribute('aria-label', 'Replay Journey');
+      } else if (isActivePlayback) {
+        textEl.textContent = 'Pause Journey';
+        iconEl.className = 'ph-fill ph-pause';
+        btn.setAttribute('aria-label', 'Pause Journey');
+      } else if (playbackState === 'paused') {
+        textEl.textContent = 'Play Journey';
+        iconEl.className = 'ph-fill ph-play';
+        btn.setAttribute('aria-label', 'Play Journey');
+      } else {
+        textEl.textContent = 'Play Journey';
+        iconEl.className = 'ph-fill ph-play';
+        btn.setAttribute('aria-label', 'Play Journey');
+      }
+    }
+
     function updateControlsUI(): void {
       const totalBeats = model.orderedBeats.length;
       const isActivePlayback =
@@ -1487,56 +2064,38 @@ const firstBeat = journeyModel.orderedBeats[0];
 
       if (prevBtn) prevBtn.disabled = activeBeatIndex <= 0;
       if (nextBtn) nextBtn.disabled = activeBeatIndex >= totalBeats - 1;
+      if (mobilePrevBtn) mobilePrevBtn.disabled = activeBeatIndex <= 0;
+      if (mobileNextBtn) mobileNextBtn.disabled = activeBeatIndex >= totalBeats - 1;
 
-      if (playText && playIcon && playBtn) {
-        if (playbackState === 'completed') {
-          playText.textContent = 'Replay Journey';
-          playIcon.className = 'ph-bold ph-arrow-counter-clockwise';
-          playBtn.setAttribute('aria-label', 'Replay Journey');
-        } else if (isActivePlayback) {
-          playText.textContent = 'Pause Journey';
-          playIcon.className = 'ph-fill ph-pause';
-          playBtn.setAttribute('aria-label', 'Pause Journey');
-        } else if (playbackState === 'paused') {
-          playText.textContent = 'Resume Journey';
-          playIcon.className = 'ph-fill ph-play';
-          playBtn.setAttribute('aria-label', 'Resume Journey');
-        } else {
-          playText.textContent = 'Start Journey';
-          playIcon.className = 'ph-fill ph-play';
-          playBtn.setAttribute('aria-label', 'Start Journey');
-        }
-      }
+      syncButtonState(playBtn, playIcon, playText, isActivePlayback);
+      syncButtonState(mobilePlayBtn, mobilePlayIcon, mobilePlayText, isActivePlayback);
 
       if (calloutHoverHint) {
         calloutHoverHint.classList.toggle(
           'hidden',
-          !(hoverPaused && (playbackState === 'walking' || playbackState === 'station-intro' || playbackState === 'station-dwell'))
+          !(
+            hoverPaused &&
+            (playbackState === 'walking' ||
+              playbackState === 'station-intro' ||
+              playbackState === 'station-dwell')
+          )
         );
       }
     }
 
-    function renderAtProgress(progress: number, spawnSteps: boolean, forceBeatOverride?: CareerBeat): void {
-      const p = clamp(progress, 0, 1);
-      const snapshot = evaluateWalkSnapshot(p, model, stationProgress);
-      const displayBeat = forceBeatOverride ?? snapshot.activeBeat;
-      activeBeatIndex = displayBeat.beatIndex;
-
-      // 1. Update SVG route progress & avatar position
-      if (avatar) {
-        avatar.style.offsetDistance = `${(p * 100).toFixed(4)}%`;
-      }
+    function renderDesktopAtProgress(
+      p: number,
+      spawnSteps: boolean,
+      displayBeat: CareerBeat,
+      snapshot: ReturnType<typeof evaluateWalkSnapshot>
+    ): void {
+      if (avatar) avatar.style.offsetDistance = `${(p * 100).toFixed(4)}%`;
       if (activePath && routeLength > 0) {
         activePath.style.strokeDashoffset = `${(routeLength * (1 - p)).toFixed(2)}`;
       }
-      if (progressBar) {
-        progressBar.style.width = `${(p * 100).toFixed(3)}%`;
-      }
-      if (scrubberBg) {
-        scrubberBg.setAttribute('aria-valuenow', String(Math.round(p * 100)));
-      }
+      if (progressBar) progressBar.style.width = `${(p * 100).toFixed(3)}%`;
+      if (scrubberBg) scrubberBg.setAttribute('aria-valuenow', String(Math.round(p * 100)));
 
-      // 2. Compute exact character X on path for camera, live year pill, and callout edge-clamping
       const routePoint =
         activePath && routeLength > 0
           ? activePath.getPointAtLength(p * routeLength)
@@ -1550,11 +2109,8 @@ const firstBeat = journeyModel.orderedBeats[0];
       } else if (routePoint.x >= layout.worldWidth - halfScreen) {
         cameraX = maxCameraScroll;
       }
-      if (world) {
-        world.style.transform = `translate3d(-${cameraX.toFixed(1)}px, 0, 0)`;
-      }
+      if (world) world.style.transform = `translate3d(-${cameraX.toFixed(1)}px, 0, 0)`;
 
-      // Edge-clamp overhead callout inside viewport bounds without reading DOM geometry
       if (overheadCallout) {
         const screenX = routePoint.x - cameraX;
         const margin = 16;
@@ -1562,12 +2118,15 @@ const firstBeat = journeyModel.orderedBeats[0];
         const maxCenterX = Math.max(minCenterX, layout.viewportWidth - cachedCalloutHalfWidth - margin);
         const clampedCenterX = clamp(screenX, minCenterX, maxCenterX);
         const shiftX = clampedCenterX - screenX;
-        const clampedStemOffset = clamp(shiftX, -(cachedCalloutHalfWidth - 26), cachedCalloutHalfWidth - 26);
+        const clampedStemOffset = clamp(
+          shiftX,
+          -(cachedCalloutHalfWidth - 26),
+          cachedCalloutHalfWidth - 26
+        );
         overheadCallout.style.setProperty('--callout-shift-x', `${shiftX.toFixed(1)}px`);
         overheadCallout.style.setProperty('--callout-stem-offset', `${clampedStemOffset.toFixed(1)}px`);
       }
 
-      // Track live date indicator along bottom time axis
       if (liveDatePill) {
         const pillX = clamp(routePoint.x, 46, Math.max(46, layout.worldWidth - 46));
         liveDatePill.style.left = `${pillX.toFixed(1)}px`;
@@ -1577,13 +2136,11 @@ const firstBeat = journeyModel.orderedBeats[0];
         liveDateText.textContent = snapshot.dateLabel;
       }
 
-      // Segment progress hairline inside overhead callout
       if (calloutProgressFill) {
         const fillFraction = snapshot.isPresent ? 1 : snapshot.localFraction;
         calloutProgressFill.style.transform = `scaleX(${clamp(fillFraction, 0, 1).toFixed(4)})`;
       }
 
-      // Footstep trail
       if (spawnSteps && routeLength > 0) {
         const currentArcLen = p * routeLength;
         if (Math.abs(currentArcLen - lastTrailArcLen) >= TRAIL_STEP_SPACING_PX) {
@@ -1592,7 +2149,6 @@ const firstBeat = journeyModel.orderedBeats[0];
         }
       }
 
-      // Dirty-checked beat, station, year, and skills updates
       if (displayBeat.id !== lastBeatId) {
         const shouldAnimateSwap = lastBeatId !== '';
         lastBeatId = displayBeat.id;
@@ -1617,6 +2173,88 @@ const firstBeat = journeyModel.orderedBeats[0];
       );
     }
 
+    function renderMobileAtProgress(
+      p: number,
+      displayBeat: CareerBeat,
+      snapshot: ReturnType<typeof evaluateWalkSnapshot>
+    ): void {
+      const pctStr = `${(p * 100).toFixed(3)}%`;
+
+      if (mobileAvatar) mobileAvatar.style.offsetDistance = `${(p * 100).toFixed(4)}%`;
+      if (mobileRouteActive && mobileRouteLength > 0) {
+        mobileRouteActive.style.strokeDashoffset = `${(mobileRouteLength * (1 - p)).toFixed(2)}`;
+      }
+      if (mobileScrubberFill) mobileScrubberFill.style.width = pctStr;
+      if (mobileScrubberThumb) mobileScrubberThumb.style.left = pctStr;
+      if (mobileScrubber) mobileScrubber.setAttribute('aria-valuenow', String(Math.round(p * 100)));
+
+      // Edge-clamp overhead callout inside miniature stage width
+      if (mobileOverheadCallout && mobileRouteActive && mobileRouteLength > 0) {
+        const walkerPt = mobileRouteActive.getPointAtLength(p * mobileRouteLength);
+        const margin = 10;
+        const minCenterX = cachedMobileCalloutHalfWidth + margin;
+        const maxCenterX = Math.max(
+          minCenterX,
+          miniLayout.viewportWidth - cachedMobileCalloutHalfWidth - margin
+        );
+        const clampedCenterX = clamp(walkerPt.x, minCenterX, maxCenterX);
+        const shiftX = clampedCenterX - walkerPt.x;
+        const clampedStemOffset = clamp(
+          shiftX,
+          -(cachedMobileCalloutHalfWidth - 22),
+          cachedMobileCalloutHalfWidth - 22
+        );
+        mobileOverheadCallout.style.setProperty('--mobile-callout-shift-x', `${shiftX.toFixed(1)}px`);
+        mobileOverheadCallout.style.setProperty(
+          '--mobile-callout-stem-offset',
+          `${clampedStemOffset.toFixed(1)}px`
+        );
+      }
+
+      if (mobileCalloutProgressFill) {
+        const fillFraction = snapshot.isPresent ? 1 : snapshot.localFraction;
+        mobileCalloutProgressFill.style.transform = `scaleX(${clamp(fillFraction, 0, 1).toFixed(4)})`;
+      }
+
+      if (mobileDateEl && snapshot.dateLabel !== lastMobileDate) {
+        lastMobileDate = snapshot.dateLabel;
+        mobileDateEl.textContent = snapshot.dateLabel;
+      }
+
+      if (displayBeat.id !== lastMobileBeatId) {
+        const shouldAnimateSwap = lastMobileBeatId !== '';
+        lastMobileBeatId = displayBeat.id;
+        applyMobileOverheadBeatContent(displayBeat, shouldAnimateSwap);
+        updateControlsUI();
+      }
+
+      updateMobileStationVisuals(snapshot.segmentIndex, p);
+      updateSkillsTray(
+        mobileSkillsContainer,
+        mobileSkillsCountEl,
+        snapshot.unlockedSkills,
+        snapshot.latestSegmentSkills,
+        true
+      );
+    }
+
+    function renderAtProgress(
+      progress: number,
+      spawnSteps: boolean,
+      forceBeatOverride?: CareerBeat
+    ): void {
+      const p = clamp(progress, 0, 1);
+      const snapshot = evaluateWalkSnapshot(p, model, stationProgress);
+      const displayBeat = forceBeatOverride ?? snapshot.activeBeat;
+      activeBeatIndex = displayBeat.beatIndex;
+
+      if (isDesktopViewport()) {
+        renderDesktopAtProgress(p, spawnSteps, displayBeat, snapshot);
+      } else {
+        renderMobileAtProgress(p, displayBeat, snapshot);
+      }
+    }
+
     function stopMainLoop(): void {
       if (mainRafId !== null) {
         cancelAnimationFrame(mainRafId);
@@ -1624,18 +2262,22 @@ const firstBeat = journeyModel.orderedBeats[0];
       }
     }
 
+    function setAvatarsMoving(moving: boolean, facingLeft?: boolean): void {
+      [avatar, mobileAvatar].forEach((el) => {
+        if (!el) return;
+        el.classList.toggle('is-moving', moving);
+        if (facingLeft !== undefined) {
+          el.classList.toggle('facing-left', facingLeft);
+        }
+      });
+    }
+
     function setPlaybackState(next: PlaybackState): void {
       playbackState = next;
-      if (avatar) {
-        if (next === 'walking' && !hoverPaused) {
-          avatar.classList.add('is-moving');
-          avatar.classList.remove('facing-left');
-        } else if (next !== 'seeking') {
-          avatar.classList.remove('is-moving');
-          if (next !== 'paused') {
-            avatar.classList.remove('facing-left');
-          }
-        }
+      if (next === 'walking' && !hoverPaused) {
+        setAvatarsMoving(true, false);
+      } else if (next !== 'seeking') {
+        setAvatarsMoving(false, next === 'paused' ? undefined : false);
       }
       updateControlsUI();
     }
@@ -1651,7 +2293,7 @@ const firstBeat = journeyModel.orderedBeats[0];
       const dt = Math.min(64, Math.max(0, now - lastFrameTime));
       lastFrameTime = now;
 
-      if (viewMode !== 'interactive' || !isDesktopViewport()) {
+      if (viewMode !== 'interactive' || isMobileDragging) {
         return;
       }
 
@@ -1669,13 +2311,12 @@ const firstBeat = journeyModel.orderedBeats[0];
 
       if (playbackState === 'walking') {
         if (hoverPaused) {
-          avatar?.classList.remove('is-moving');
+          setAvatarsMoving(false);
           ensureMainLoopRunning();
           return;
         }
 
-        avatar?.classList.add('is-moving');
-        avatar?.classList.remove('facing-left');
+        setAvatarsMoving(true, false);
 
         const { segmentIndex } = locateSegmentForProgress(currentProgress, model, stationProgress);
         const seg = model.segments[segmentIndex];
@@ -1718,7 +2359,7 @@ const firstBeat = journeyModel.orderedBeats[0];
         const eased = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 
         currentProgress = seekStartProgress + (seekTargetProgress - seekStartProgress) * eased;
-        renderAtProgress(currentProgress, !prefersReducedMotion);
+        renderAtProgress(currentProgress, !prefersReducedMotion && isDesktopViewport());
 
         if (t < 1) {
           ensureMainLoopRunning();
@@ -1726,7 +2367,7 @@ const firstBeat = journeyModel.orderedBeats[0];
         }
 
         currentProgress = seekTargetProgress;
-        avatar?.classList.remove('is-moving', 'facing-left');
+        setAvatarsMoving(false, false);
         renderAtProgress(currentProgress, false);
 
         if (currentProgress >= 0.999) {
@@ -1743,8 +2384,6 @@ const firstBeat = journeyModel.orderedBeats[0];
 
     function seekToProgress(targetProgress: number): void {
       const clampedTarget = clamp(targetProgress, 0, 1);
-
-      // Preserve whether user was actively walking vs paused before seeking
       const wasPlaying =
         playbackState === 'walking' ||
         playbackState === 'station-intro' ||
@@ -1757,7 +2396,7 @@ const firstBeat = journeyModel.orderedBeats[0];
 
       if (prefersReducedMotion || Math.abs(clampedTarget - currentProgress) < 0.0005) {
         currentProgress = clampedTarget;
-        avatar?.classList.remove('is-moving', 'facing-left');
+        setAvatarsMoving(false, false);
         renderAtProgress(currentProgress, false);
         if (currentProgress >= 0.999) {
           setPlaybackState('completed');
@@ -1777,15 +2416,7 @@ const firstBeat = journeyModel.orderedBeats[0];
       seekStartTime = performance.now();
       lastTrailArcLen = currentProgress * routeLength;
 
-      if (avatar) {
-        avatar.classList.add('is-moving');
-        if (seekTargetProgress < seekStartProgress - 0.001) {
-          avatar.classList.add('facing-left');
-        } else {
-          avatar.classList.remove('facing-left');
-        }
-      }
-
+      setAvatarsMoving(true, seekTargetProgress < seekStartProgress - 0.001);
       setPlaybackState('seeking');
       ensureMainLoopRunning();
     }
@@ -1798,21 +2429,16 @@ const firstBeat = journeyModel.orderedBeats[0];
       seekToProgress(targetP);
     }
 
-    function resetAndStartDesktopJourney(): void {
+    function resetAndStartJourney(): void {
       stopMainLoop();
       clearTrail();
       hoverPaused = false;
       resumeAfterSeek = false;
       currentProgress = 0;
-      lastBeatId = '';
-      lastFormattedDate = '';
-      lastActiveYear = -1;
-      lastActiveStationIdx = -1;
-      lastSkillsKey = '';
-      avatar?.classList.remove('is-moving', 'facing-left');
+      invalidateRenderCaches();
+      setAvatarsMoving(false, false);
 
       if (prefersReducedMotion) {
-        // Reduced motion: open calmly at Station 0 with first achievement visible, zero auto-advance
         const firstAchievement = model.segments[0]?.beats[0] ?? model.orderedBeats[0];
         renderAtProgress(0, false, firstAchievement);
         setPlaybackState('paused');
@@ -1825,18 +2451,19 @@ const firstBeat = journeyModel.orderedBeats[0];
       ensureMainLoopRunning();
     }
 
-    function pauseDesktopJourney(): void {
+    function pauseJourney(): void {
       stopMainLoop();
       hoverPaused = false;
-      avatar?.classList.remove('is-moving');
+      setAvatarsMoving(false);
       if (playbackState !== 'completed' && playbackState !== 'idle') {
         setPlaybackState('paused');
       }
     }
 
-    function toggleDesktopPlay(): void {
+    function playJourney(): void {
+      if (viewMode !== 'interactive') return;
       if (playbackState === 'completed') {
-        resetAndStartDesktopJourney();
+        resetAndStartJourney();
         return;
       }
       if (
@@ -1845,15 +2472,13 @@ const firstBeat = journeyModel.orderedBeats[0];
         playbackState === 'station-dwell' ||
         playbackState === 'seeking'
       ) {
-        pauseDesktopJourney();
         return;
       }
       if (prefersReducedMotion) {
-        // Under reduced motion, Play steps cleanly to next beat instead of running continuous animation
         if (activeBeatIndex < model.orderedBeats.length - 1) {
           seekToBeatIndex(activeBeatIndex + 1);
         } else {
-          resetAndStartDesktopJourney();
+          resetAndStartJourney();
         }
         return;
       }
@@ -1863,128 +2488,35 @@ const firstBeat = journeyModel.orderedBeats[0];
       ensureMainLoopRunning();
     }
 
-    // --- Mobile Touch-Stepper Logic ---
-    function stopMobileAutoPlay(): void {
-      if (mobileAutoInterval !== null) {
-        window.clearInterval(mobileAutoInterval);
-        mobileAutoInterval = null;
-      }
-      updateMobilePlayBtnUI();
-    }
-
-    function updateMobilePlayBtnUI(): void {
-      if (!mobilePlayBtn || !mobilePlayIcon || !mobilePlayText) return;
-      const isAtEnd = activeBeatIndex >= model.orderedBeats.length - 1;
-      if (isAtEnd) {
-        mobilePlayIcon.className = 'ph-bold ph-arrow-counter-clockwise';
-        mobilePlayText.textContent = 'Replay Journey';
-        mobilePlayBtn.setAttribute('aria-label', 'Replay Journey');
-      } else if (mobileAutoInterval !== null) {
-        mobilePlayIcon.className = 'ph-fill ph-pause';
-        mobilePlayText.textContent = 'Pause';
-        mobilePlayBtn.setAttribute('aria-label', 'Pause Journey');
+    function togglePlay(): void {
+      if (
+        playbackState === 'walking' ||
+        playbackState === 'station-intro' ||
+        playbackState === 'station-dwell' ||
+        playbackState === 'seeking'
+      ) {
+        pauseJourney();
       } else {
-        mobilePlayIcon.className = 'ph-fill ph-play';
-        mobilePlayText.textContent = 'Auto-Play';
-        mobilePlayBtn.setAttribute('aria-label', 'Auto-Play Journey');
+        playJourney();
       }
     }
 
-    function renderMobileBeat(beatIdx: number): void {
-      const clampedIdx = clamp(beatIdx, 0, model.orderedBeats.length - 1);
-      activeBeatIndex = clampedIdx;
-      const beat = model.orderedBeats[clampedIdx];
-      if (!beat) return;
-
-      const targetP = getBeatTargetProgress(beat, model, stationProgress);
-      currentProgress = targetP;
-      const snapshot = evaluateWalkSnapshot(targetP, model, stationProgress);
-
-      if (mobileStepCounter) {
-        mobileStepCounter.textContent = `Step ${clampedIdx + 1} / ${model.orderedBeats.length}`;
-      }
-      if (mobileDateEl) {
-        mobileDateEl.textContent = beat.dateLabel ?? snapshot.dateLabel;
-      }
-      if (mobileCompanyEl) mobileCompanyEl.textContent = beat.company;
-      if (mobileBadgeEl) mobileBadgeEl.textContent = beat.badgeLabel;
-      if (mobileTextEl) mobileTextEl.textContent = beat.text;
-
-      if (mobileProgressFill) {
-        const frac = model.orderedBeats.length <= 1 ? 1 : clampedIdx / (model.orderedBeats.length - 1);
-        mobileProgressFill.style.transform = `scaleX(${frac.toFixed(4)})`;
-      }
-      if (mobilePresentFooter) {
-        mobilePresentFooter.classList.toggle('hidden', beat.kind !== 'present');
-      }
-
-      mobileStationButtons.forEach((btn) => {
-        const sIdx = Number(btn.getAttribute('data-mobile-station-index') ?? '0');
-        const isActive = sIdx === beat.segmentIndex;
-        btn.setAttribute('data-active', isActive ? 'true' : 'false');
-        if (isActive) {
-          btn.scrollIntoView({ block: 'nearest', inline: 'center', behavior: prefersReducedMotion ? 'auto' : 'smooth' });
-        }
-      });
-
-      if (mobilePrevBtn) mobilePrevBtn.disabled = clampedIdx <= 0;
-      if (mobileNextBtn) mobileNextBtn.disabled = clampedIdx >= model.orderedBeats.length - 1;
-
-      updateSkillsTray(
-        mobileSkillsContainer,
-        mobileSkillsCountEl,
-        snapshot.unlockedSkills,
-        snapshot.latestSegmentSkills,
-        true
-      );
-      updateMobilePlayBtnUI();
-    }
-
-    function toggleMobileAutoPlay(): void {
-      if (activeBeatIndex >= model.orderedBeats.length - 1) {
-        stopMobileAutoPlay();
-        renderMobileBeat(0);
-        if (!prefersReducedMotion) {
-          mobileAutoInterval = window.setInterval(() => {
-            if (activeBeatIndex < model.orderedBeats.length - 1) {
-              renderMobileBeat(activeBeatIndex + 1);
-            } else {
-              stopMobileAutoPlay();
-            }
-          }, MOBILE_AUTO_MS);
-        }
-        updateMobilePlayBtnUI();
-        return;
-      }
-
-      if (mobileAutoInterval !== null) {
-        stopMobileAutoPlay();
-        return;
-      }
-
-      if (prefersReducedMotion) {
-        renderMobileBeat(activeBeatIndex + 1);
-        return;
-      }
-
-      mobileAutoInterval = window.setInterval(() => {
-        if (activeBeatIndex < model.orderedBeats.length - 1) {
-          renderMobileBeat(activeBeatIndex + 1);
-        } else {
-          stopMobileAutoPlay();
-        }
-      }, MOBILE_AUTO_MS);
-      updateMobilePlayBtnUI();
-    }
+    // Unified public API shared by desktop & mobile
+    window.journeyController = {
+      play: () => playJourney(),
+      pause: () => pauseJourney(),
+      prev: () => seekToBeatIndex(activeBeatIndex - 1),
+      next: () => seekToBeatIndex(activeBeatIndex + 1),
+      goTo: (index: number) => seekToBeatIndex(index),
+    };
 
     // --- View Mode Switching (Timeline-First Always) ---
     function switchToTimelineView(): void {
       if (viewMode === 'timeline') return;
       viewMode = 'timeline';
       stopMainLoop();
-      stopMobileAutoPlay();
       hoverPaused = false;
-      avatar?.classList.remove('is-moving', 'facing-left');
+      setAvatarsMoving(false, false);
 
       interactiveWrapper?.classList.add('hidden');
       timelineWrapper?.classList.remove('hidden');
@@ -2011,40 +2543,38 @@ const firstBeat = journeyModel.orderedBeats[0];
           'min-h-[42px] px-5 py-2.5 bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-xl text-sm font-bold hover:bg-slate-300 dark:hover:bg-slate-700 transition-colors flex items-center gap-2 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-950';
       }
 
-      if (isDesktopViewport()) {
-        requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        if (isDesktopViewport()) {
           applyCareerLayout(
             journeyViewport?.clientWidth || window.innerWidth,
             journeyViewport?.clientHeight || 640
           );
-          resetAndStartDesktopJourney();
-        });
-      } else {
-        stopMobileAutoPlay();
-        lastMobileSkillsKey = '';
-        renderMobileBeat(0);
-      }
+        } else {
+          applyMobileStageLayout(
+            mobileStage?.clientWidth || Math.max(300, window.innerWidth - 32),
+            mobileStage?.clientHeight || 244
+          );
+        }
+        resetAndStartJourney();
+      });
     }
 
     // --- Event Listeners ---
     toggleBtn?.addEventListener('click', () => {
-      if (viewMode === 'interactive') {
-        switchToTimelineView();
-      } else {
-        switchToInteractiveView();
-      }
+      if (viewMode === 'interactive') switchToTimelineView();
+      else switchToInteractiveView();
     });
 
     // Desktop HUD buttons
-    playBtn?.addEventListener('click', () => toggleDesktopPlay());
-    prevBtn?.addEventListener('click', () => seekToBeatIndex(activeBeatIndex - 1));
-    nextBtn?.addEventListener('click', () => seekToBeatIndex(activeBeatIndex + 1));
+    playBtn?.addEventListener('click', () => togglePlay());
+    prevBtn?.addEventListener('click', () => window.journeyController?.prev());
+    nextBtn?.addEventListener('click', () => window.journeyController?.next());
     calloutReplayBtn?.addEventListener('click', (e) => {
       e.stopPropagation();
-      resetAndStartDesktopJourney();
+      resetAndStartJourney();
     });
 
-    // Hover-to-Read on Overhead Callout
+    // Hover-to-Read on Desktop Overhead Callout
     overheadCallout?.addEventListener('mouseenter', () => {
       if (
         playbackState === 'walking' ||
@@ -2052,7 +2582,7 @@ const firstBeat = journeyModel.orderedBeats[0];
         playbackState === 'station-dwell'
       ) {
         hoverPaused = true;
-        avatar?.classList.remove('is-moving');
+        setAvatarsMoving(false);
         updateControlsUI();
       }
     });
@@ -2060,13 +2590,13 @@ const firstBeat = journeyModel.orderedBeats[0];
       if (hoverPaused) {
         hoverPaused = false;
         if (playbackState === 'walking') {
-          avatar?.classList.add('is-moving');
+          setAvatarsMoving(true, false);
         }
         updateControlsUI();
       }
     });
 
-    // Clickable Company Station landmarks on road
+    // Clickable Company Station landmarks on desktop road
     stationButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
         const stationIdx = Number(btn.getAttribute('data-station-index') ?? '0');
@@ -2074,12 +2604,11 @@ const firstBeat = journeyModel.orderedBeats[0];
       });
     });
 
-    // Scrubber track click
+    // Desktop Scrubber track click
     scrubberBg?.addEventListener('click', (e) => {
       const rect = scrubberBg.getBoundingClientRect();
       if (rect.width <= 0) return;
-      const pct = clamp((e.clientX - rect.left) / rect.width, 0, 1);
-      seekToProgress(pct);
+      seekToProgress(clamp((e.clientX - rect.left) / rect.width, 0, 1));
     });
 
     // Keyboard navigation inside Desktop Interactive Journey
@@ -2087,93 +2616,193 @@ const firstBeat = journeyModel.orderedBeats[0];
       if (viewMode !== 'interactive') return;
       if (e.key === 'ArrowRight') {
         e.preventDefault();
-        seekToBeatIndex(activeBeatIndex + 1);
+        window.journeyController?.next();
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        seekToBeatIndex(activeBeatIndex - 1);
+        window.journeyController?.prev();
       } else if (e.key === ' ') {
         e.preventDefault();
-        toggleDesktopPlay();
+        togglePlay();
       }
     });
 
-    // Mobile touch-stepper listeners
-    mobilePrevBtn?.addEventListener('click', () => {
-      stopMobileAutoPlay();
-      renderMobileBeat(activeBeatIndex - 1);
+    // Mobile Storyteller controls
+    mobileCloseBtn?.addEventListener('click', () => switchToTimelineView());
+    mobilePrevBtn?.addEventListener('click', () => window.journeyController?.prev());
+    mobileNextBtn?.addEventListener('click', () => window.journeyController?.next());
+    mobilePlayBtn?.addEventListener('click', () => togglePlay());
+    mobileCalloutReplayBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      resetAndStartJourney();
     });
-    mobileNextBtn?.addEventListener('click', () => {
-      stopMobileAutoPlay();
-      renderMobileBeat(activeBeatIndex + 1);
-    });
-    mobilePlayBtn?.addEventListener('click', () => toggleMobileAutoPlay());
-    mobileReplayBtn?.addEventListener('click', () => {
-      stopMobileAutoPlay();
-      renderMobileBeat(0);
-    });
-    mobileStationButtons.forEach((btn) => {
+
+    // Mobile year tick jump buttons
+    mobileTickButtons.forEach((btn) => {
       btn.addEventListener('click', () => {
-        stopMobileAutoPlay();
-        const sIdx = Number(btn.getAttribute('data-mobile-station-index') ?? '0');
-        const targetBeat = model.orderedBeats.find((b) => b.segmentIndex === sIdx);
-        if (targetBeat) renderMobileBeat(targetBeat.beatIndex);
+        const stationIdx = Number(btn.getAttribute('data-mobile-tick-index') ?? '0');
+        seekToProgress(stationProgress[stationIdx] ?? 0);
       });
     });
 
-    // Mobile horizontal swipe on active card
-    let touchStartX = 0;
-    let touchStartY = 0;
-    mobileCard?.addEventListener(
-      'touchstart',
-      (e) => {
-        const touch = e.changedTouches[0];
-        if (!touch) return;
-        touchStartX = touch.clientX;
-        touchStartY = touch.clientY;
-      },
-      { passive: true }
-    );
-    mobileCard?.addEventListener(
-      'touchend',
-      (e) => {
-        const touch = e.changedTouches[0];
-        if (!touch) return;
-        const dx = touch.clientX - touchStartX;
-        const dy = touch.clientY - touchStartY;
-        if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-          stopMobileAutoPlay();
-          if (dx < 0) renderMobileBeat(activeBeatIndex + 1);
-          else renderMobileBeat(activeBeatIndex - 1);
+    // Mobile pointer tap + drag scrubber (smooth tactile dragging)
+    if (mobileScrubber) {
+      const progressFromPointer = (clientX: number): number => {
+        const rect = mobileScrubber.getBoundingClientRect();
+        if (rect.width <= 0) return currentProgress;
+        return clamp((clientX - rect.left) / rect.width, 0, 1);
+      };
+
+      mobileScrubber.addEventListener('pointerdown', (e) => {
+        isMobileDragging = true;
+        hoverPaused = false;
+        stopMainLoop();
+        mobileScrubber.setPointerCapture(e.pointerId);
+        const p = progressFromPointer(e.clientX);
+        const facingLeft = p < currentProgress - 0.001;
+        currentProgress = p;
+        setAvatarsMoving(false, facingLeft);
+        setPlaybackState('paused');
+        renderAtProgress(currentProgress, false);
+      });
+
+      mobileScrubber.addEventListener('pointermove', (e) => {
+        if (!isMobileDragging) return;
+        const p = progressFromPointer(e.clientX);
+        const facingLeft = p < currentProgress - 0.001;
+        currentProgress = p;
+        setAvatarsMoving(false, facingLeft);
+        renderAtProgress(currentProgress, false);
+      });
+
+      const endScrub = (e: PointerEvent) => {
+        if (!isMobileDragging) return;
+        isMobileDragging = false;
+        if (mobileScrubber.hasPointerCapture(e.pointerId)) {
+          mobileScrubber.releasePointerCapture(e.pointerId);
         }
-      },
-      { passive: true }
-    );
+        setAvatarsMoving(false, false);
+        if (currentProgress >= 0.999) {
+          setPlaybackState('completed');
+        } else {
+          setPlaybackState('paused');
+        }
+      };
 
-    // Responsive ResizeObserver (skips work when closed or zero-width)
+      mobileScrubber.addEventListener('pointerup', endScrub);
+      mobileScrubber.addEventListener('pointercancel', endScrub);
+
+      mobileScrubber.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          window.journeyController?.next();
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          window.journeyController?.prev();
+        } else if (e.key === ' ') {
+          e.preventDefault();
+          togglePlay();
+        }
+      });
+    }
+
+    // Mobile horizontal swipe on both Visual Stage AND Active Role Context Card
+    const bindHorizontalSwipe = (el: Element | null): void => {
+      if (!el) return;
+      let startX = 0;
+      let startY = 0;
+
+      el.addEventListener(
+        'touchstart',
+        (e) => {
+          const touch = (e as TouchEvent).changedTouches[0];
+          if (!touch) return;
+          startX = touch.clientX;
+          startY = touch.clientY;
+        },
+        { passive: true }
+      );
+      el.addEventListener(
+        'touchend',
+        (e) => {
+          const touch = (e as TouchEvent).changedTouches[0];
+          if (!touch) return;
+          const dx = touch.clientX - startX;
+          const dy = touch.clientY - startY;
+          if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+            if (dx < 0) window.journeyController?.next();
+            else window.journeyController?.prev();
+          }
+        },
+        { passive: true }
+      );
+    };
+
+    bindHorizontalSwipe(mobileStage);
+    bindHorizontalSwipe(mobileRoleCard);
+
+    // Clean breakpoint crossing at 768px — pause/resync with zero duplicate rAF loops
+    desktopMediaQuery.addEventListener('change', () => {
+      stopMainLoop();
+      hoverPaused = false;
+      isMobileDragging = false;
+      setAvatarsMoving(false, false);
+
+      if (viewMode !== 'interactive') return;
+
+      if (playbackState !== 'completed' && playbackState !== 'idle') {
+        playbackState = 'paused';
+      }
+
+      invalidateRenderCaches();
+
+      requestAnimationFrame(() => {
+        if (isDesktopViewport()) {
+          applyCareerLayout(
+            journeyViewport?.clientWidth || window.innerWidth,
+            journeyViewport?.clientHeight || 640
+          );
+        } else {
+          applyMobileStageLayout(
+            mobileStage?.clientWidth || Math.max(300, window.innerWidth - 32),
+            mobileStage?.clientHeight || 244
+          );
+        }
+        renderAtProgress(currentProgress, false);
+        updateControlsUI();
+      });
+    });
+
+    // Responsive ResizeObserver for active stage only
     const resizeObserver = new ResizeObserver((entries) => {
-      if (viewMode !== 'interactive' || !isDesktopViewport()) return;
-      const rect = entries[0]?.contentRect;
-      if (!rect || rect.width <= 0) return;
-
-      applyCareerLayout(rect.width, rect.height);
-      renderAtProgress(currentProgress, false);
+      if (viewMode !== 'interactive') return;
+      for (const entry of entries) {
+        const rect = entry.contentRect;
+        if (rect.width <= 0) continue;
+        if (entry.target === journeyViewport && isDesktopViewport()) {
+          applyCareerLayout(rect.width, rect.height);
+          renderAtProgress(currentProgress, false);
+        } else if (entry.target === mobileStage && !isDesktopViewport()) {
+          applyMobileStageLayout(rect.width, rect.height);
+          renderAtProgress(currentProgress, false);
+        }
+      }
     });
     if (journeyViewport) resizeObserver.observe(journeyViewport);
+    if (mobileStage) resizeObserver.observe(mobileStage);
 
-    // Pause when scrolled off-screen
-    if (desktopContainer) {
+    // Unified IntersectionObserver watches wrapper (active on both desktop & mobile)
+    if (interactiveWrapper) {
       const intersectionObserver = new IntersectionObserver(
         (entries) => {
           entries.forEach((entry) => {
             if (!entry.isIntersecting && viewMode === 'interactive') {
-              pauseDesktopJourney();
-              stopMobileAutoPlay();
+              pauseJourney();
             }
           });
         },
         { threshold: 0.1 }
       );
-      intersectionObserver.observe(desktopContainer);
+      intersectionObserver.observe(interactiveWrapper);
     }
 
     // SPA Tab Navigation Integration (Pause on exit, reset to Timeline on re-entry)
@@ -2182,8 +2811,7 @@ const firstBeat = journeyModel.orderedBeats[0];
       const targetId = customEvent.detail?.targetId;
 
       if (targetId !== 'page-experience') {
-        pauseDesktopJourney();
-        stopMobileAutoPlay();
+        pauseJourney();
       } else {
         switchToTimelineView();
       }
