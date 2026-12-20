@@ -866,7 +866,7 @@ const mobileTickLabels = journeyModel.stations.map((station, idx) => ({
   </div>
 </section>
 
-<script type="application/json" id="career-journey-data" set:html={serializedJourneyModel}></script>
+<script is:inline type="application/json" id="career-journey-data" set:html={serializedJourneyModel}></script>
 
 <style>
   #desktop-journey-container {
